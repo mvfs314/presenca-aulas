@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Presença">
+<title>Presença das Aulas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --bg:#f5f2ec; --card:#fff; --ink:#1f2a37; --muted:#6b7280; --line:#e7e2d8;
+    --accent:#0f766e; --accent-2:#14b8a6; --accent-soft:#e6f4f1; --danger:#b42318; --danger-soft:#fdecea;
+    --warn:#b45309; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:"Nunito",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:18px;-webkit-tap-highlight-color:transparent}
+  button{font:inherit;cursor:pointer;border:none;border-radius:14px;padding:14px 22px;font-weight:700;transition:transform .08s, background .15s, box-shadow .15s}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.4;cursor:default;transform:none}
+  .btn{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(15,118,110,.25)}
+  .btn:hover:not(:disabled){background:#0b5f58}
+  .btn-ghost{background:transparent;color:var(--accent);border:2px solid var(--accent)}
+  .btn-soft{background:var(--accent-soft);color:var(--accent)}
+  .btn-danger{background:var(--danger);color:#fff}
+  .btn-plain{background:transparent;color:var(--muted);padding:10px 14px}
+  .icon-btn{background:transparent;color:var(--muted);padding:10px;border-radius:12px;font-size:22px;line-height:1}
+  .icon-btn:hover{background:#0000000a}
+  input,select{font:inherit;padding:14px 16px;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);width:100%}
+  input:focus{outline:none;border-color:var(--accent-2)}
+  label{display:block;font-weight:700;margin:14px 0 6px;font-size:16px;color:var(--muted)}
+
+  header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:22px 32px 10px;max-width:1200px;margin:0 auto}
+  header.top h1{font-size:30px;margin:0;font-weight:800;flex:1;display:flex;align-items:center;gap:12px}
+  main{max-width:1200px;margin:0 auto;padding:10px 32px 60px}
+  .sub{color:var(--muted);margin:0 0 18px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+  .card{background:var(--card);border-radius:var(--radius);padding:22px;box-shadow:0 2px 10px rgba(0,0,0,.05);border:1px solid var(--line)}
+  .aluno-card{cursor:pointer;display:flex;flex-direction:column;gap:10px;min-height:150px;transition:transform .12s, box-shadow .12s}
+  .aluno-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.08)}
+  .aluno-card .nome{font-size:22px;font-weight:800}
+  .aluno-card .pac{color:var(--muted);font-size:15px}
+  .avatar{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:20px}
+  .add-card{border:2px dashed #cfc8ba;background:transparent;box-shadow:none;display:grid;place-items:center;color:var(--muted);font-weight:700;cursor:pointer;min-height:150px}
+  .add-card:hover{border-color:var(--accent);color:var(--accent)}
+  .bar{height:10px;border-radius:6px;background:#eee8dd;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:6px;transition:width .4s}
+  .pill{display:inline-block;font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+  .pill.closed{background:#eee8dd;color:var(--muted)}
+
+  .aluno-head{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+  .aluno-head h2{font-size:32px;margin:0;flex:1}
+  .pac-box{padding:26px}
+  .pac-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .pac-top h3{margin:0;font-size:24px;flex:1}
+  .big-sign{font-size:22px;padding:20px 30px;display:flex;align-items:center;gap:12px}
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  .aulas{margin-top:22px;display:flex;flex-direction:column;gap:10px}
+  .aula{display:grid;grid-template-columns:44px 150px 1fr 220px 44px;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:#faf8f4;border:1px solid var(--line)}
+  .aula .n{font-weight:800;color:var(--accent);font-size:20px;text-align:center}
+  .aula .d{font-weight:700}
+  .aula .d small{display:block;color:var(--muted);font-weight:600;font-size:14px}
+  .aula .c{color:var(--muted);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .aula canvas{width:220px;height:66px;background:#fff;border-radius:10px;border:1px solid var(--line)}
+  .empty{color:var(--muted);text-align:center;padding:24px;border:2px dashed var(--line);border-radius:14px}
+  .rl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+  .rl-row:first-child{border-top:none}
+  .rl-row .rl-n{flex:1;min-width:180px;font-weight:800}
+  .rl-row .rl-n small{display:block;font-weight:600;color:var(--muted);font-size:14px}
+  .rl-st{display:flex;gap:6px}
+  .rl-st button{padding:10px 14px;font-size:15px;background:#eee8dd;color:var(--muted)}
+  .rl-st button.on.fez{background:#d1fadf;color:#05603a}
+  .rl-st button.on.parcial{background:#fef0c7;color:#b54708}
+  .rl-st button.on.nao{background:#fee4e2;color:#b42318}
+  textarea.rl-txt{font:inherit;width:100%;min-height:180px;padding:14px 16px;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);resize:vertical;line-height:1.5}
+  textarea.rl-txt:focus{outline:none;border-color:var(--accent-2)}
+  h4.sec{margin:34px 0 12px;font-size:20px;color:var(--muted)}
+  .hist{display:flex;flex-direction:column;gap:10px}
+  .hist .row{display:flex;align-items:center;gap:14px;padding:14px 18px}
+  .hist .row .t{flex:1}
+  .hist .row .t b{display:block}
+  .hist .row .t span{color:var(--muted);font-size:15px}
+
+  /* Assinatura */
+  #sign{position:fixed;inset:0;background:var(--bg);z-index:50;display:none;flex-direction:column;padding:18px 28px 22px;gap:14px}
+  #sign.on{display:flex;animation:fadeUp .25s ease}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .sign-meta{display:grid;grid-template-columns:1fr 220px 1.4fr;gap:14px;align-items:end}
+  .sign-meta label{margin-top:0}
+  .sign-title{font-size:28px;font-weight:800;margin:0}
+  .sign-title small{display:block;font-size:16px;color:var(--muted);font-weight:600}
+  .pad-wrap{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .pad{position:relative;width:min(100%, calc((100vh - 290px) * 1000 / 340));aspect-ratio:1000/340;background:#fff;border-radius:22px;box-shadow:0 6px 30px rgba(0,0,0,.08);border:2px solid var(--line);overflow:hidden}
+  .pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  .pad .baseline{position:absolute;left:6%;right:6%;top:72%;border-top:2px dashed #cbd5e1;pointer-events:none}
+  .pad .x{position:absolute;left:6%;top:58%;font-size:28px;color:#cbd5e1;font-weight:800;pointer-events:none}
+  .pad .hint{position:absolute;left:0;right:0;top:40%;text-align:center;color:#cbd5e1;font-size:26px;font-weight:700;pointer-events:none;transition:opacity .2s}
+  .pad .under{position:absolute;left:0;right:0;top:76%;text-align:center;color:var(--muted);font-size:18px;font-weight:700;pointer-events:none}
+  .declara{text-align:center;color:var(--ink);font-size:18px;margin:4px 0 0}
+  .sign-actions{display:flex;gap:14px;justify-content:space-between}
+  .sign-actions .right{display:flex;gap:14px}
+
+  /* Modal + toast */
+  #modal{position:fixed;inset:0;background:rgba(20,24,30,.45);z-index:80;display:none;place-items:center;padding:20px}
+  #modal.on{display:grid}
+  #modal .box{background:#fff;border-radius:22px;padding:28px;width:min(520px,100%);box-shadow:0 20px 60px rgba(0,0,0,.25);animation:fadeUp .2s ease}
+  #modal h3{margin:0 0 6px;font-size:24px}
+  #modal p{color:var(--muted);margin:6px 0 0}
+  #modal .actions{justify-content:flex-end}
+  #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(30px);background:#1f2a37;color:#fff;padding:14px 22px;border-radius:14px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:100;max-width:90vw;text-align:center}
+  #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .status{padding:60px 20px;text-align:center;color:var(--muted)}
+  .spinner{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 14px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .notice{background:#fff7e6;color:var(--warn);border:1px solid #f5d9a8;padding:12px 16px;border-radius:12px;margin-bottom:16px;font-weight:600}
+
+  /* Abas */
+  nav.tabs{display:flex;gap:6px;background:#ebe6dc;padding:5px;border-radius:16px}
+  nav.tabs button{background:transparent;color:var(--muted);padding:10px 18px;border-radius:12px;font-size:16px}
+  nav.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+
+  /* Agenda semanal */
+  .wk-bar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .wk-bar h2{margin:0;font-size:24px;flex:1;min-width:200px}
+  .week{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:10px}
+  .day{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;min-height:160px;display:flex;flex-direction:column;gap:8px}
+  .day.today{border-color:var(--accent-2);box-shadow:0 0 0 2px var(--accent-soft)}
+  .day h5{margin:0 0 2px;font-size:14px;color:var(--muted);text-transform:capitalize;display:flex;justify-content:space-between}
+  .day.today h5{color:var(--accent)}
+  .day .none{color:#c9c2b4;font-size:14px;text-align:center;margin-top:20px}
+  .ev{border-radius:12px;padding:9px 10px;cursor:pointer;border:1px solid var(--line);background:#faf8f4;transition:transform .1s, box-shadow .15s;text-align:left}
+  .ev:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .ev:active{transform:scale(.97)}
+  .ev .hr{font-size:13px;font-weight:700;color:var(--muted)}
+  .ev .nm{font-size:17px;font-weight:800;margin:1px 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;background:#eee8dd;color:var(--muted)}
+  .tag{font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;background:#ede9fe;color:#6d28d9;margin-left:4px}
+  .ev.ok{background:#ecfdf3;border-color:#a7e3c2}.ev.ok .chip{background:#d1fadf;color:#05603a}
+  .ev.falta{background:#fef3f2;border-color:#f7c1bb}.ev.falta .chip{background:#fee4e2;color:#b42318}
+  .ev.desmarcada{opacity:.65}.ev.desmarcada .nm{text-decoration:line-through}
+  .ev.pendente{background:#fffaeb;border-color:#fcd88a}.ev.pendente .chip{background:#fef0c7;color:#b54708}
+  .ev.agora{background:var(--accent-soft);border-color:var(--accent-2)}.ev.agora .chip{background:var(--accent);color:#fff}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:14px}
+  .cal-msg{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--muted)}
+  .cal-msg b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+
+  /* Relatório */
+  .tbl{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:16px}
+  .tbl th{background:var(--accent-soft);color:var(--accent);text-align:left;padding:10px 12px;font-size:14px}
+  .tbl td{padding:9px 12px;border-top:1px solid var(--line)}
+  .tbl tr:nth-child(even) td{background:#fcfbf8}
+  .tbl td.num{text-align:center;font-weight:800}
+  .summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .stat b{display:block;font-size:28px}
+  .stat span{color:var(--muted);font-size:14px;font-weight:700}
+  .sheet-btns{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+  .sheet-btns button{width:100%;text-align:left}
+  .chk{display:flex;align-items:center;gap:10px;padding:8px 0;font-weight:700}
+  .chk input{width:22px;height:22px}
+
+  @media (max-width:820px){
+    .week{grid-template-columns:1fr}
+    .tbl{font-size:14px}
+    .aula{grid-template-columns:36px 1fr 150px 40px}
+    .aula .c{display:none}
+    .aula canvas{width:150px;height:46px}
+    .sign-meta{grid-template-columns:1fr 1fr}
+    .sign-title{grid-column:1/-1}
+    header.top,main{padding-left:18px;padding-right:18px}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 id="title">✍️ Presença das Aulas</h1>
+  <nav class="tabs" id="tabs">
+    <button data-tab="agenda">📅 Agenda</button>
+    <button data-tab="alunos">👥 Alunos</button>
+    <button data-tab="relatorio">📊 Mês</button>
+    <button data-tab="responsaveis">👨‍👩‍👧 Responsáveis</button>
+  </nav>
+  <button class="icon-btn" id="cfgBtn" title="Configurações" aria-label="Configurações">⚙️</button>
+</header>
+<main id="app"><div class="status"><div class="spinner"></div>Carregando…</div></main>
+
+<section id="sign" aria-label="Assinatura">
+  <div class="sign-meta">
+    <p class="sign-title"><small>Confirmação de presença</small><span id="sgNome"></span></p>
+    <div><label for="sgData">Data da aula</label><input type="date" id="sgData"></div>
+    <div><label for="sgCont">Conteúdo (opcional)</label><input id="sgCont" placeholder="Ex.: Funções do 2º grau" autocomplete="off"></div>
+  </div>
+  <div class="pad-wrap">
+    <div class="pad" id="pad">
+      <div class="hint" id="padHint">Assine aqui</div>
+      <div class="x">✕</div>
+      <div class="baseline"></div>
+      <div class="under" id="padUnder"></div>
+      <canvas id="padCanvas"></canvas>
+    </div>
+    <p class="declara" id="declara"></p>
+  </div>
+  <div class="sign-actions">
+    <button class="btn-plain" id="sgCancel">Cancelar</button>
+    <div class="right">
+      <button class="btn-soft" id="sgClear">Limpar</button>
+      <button class="btn" id="sgOk" disabled>Confirmar presença ✓</button>
+    </div>
+  </div>
+</section>
+
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+/* ---------- Conexão com Firebase (banco + login) e com o Google Agenda ----------
+   Substitui os recursos do Claude: o app funciona sozinho, hospedado em qualquer lugar. */
+window.FB = (() => {
+  "use strict";
+  const CONFIG = {
+    apiKey: "AIzaSyAdZA1rJmIPCVOzgKR-AC4xc2M7ylpBCUE",
+    authDomain: "presenca-aulas.firebaseapp.com",
+    projectId: "presenca-aulas",
+    storageBucket: "presenca-aulas.firebasestorage.app",
+    messagingSenderId: "617376752909",
+    appId: "1:617376752909:web:edaa074dc23888e1933c44"
+  };
+  const SCOPES = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
+  const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "America/Sao_Paulo";
+  const TK = "presenca-gcal-token";
+  if (!window.firebase) return { erro: "Não consegui carregar o Firebase. Verifique a internet e recarregue a página." };
+
+  firebase.initializeApp(CONFIG);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  try { db.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) {}
+  db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); // funciona sem internet e sincroniza depois
+
+  const erro = (code, msg) => { const e = new Error(msg || code); e.code = code; return e; };
+  const msgLogin = (e) => {
+    const c = (e && e.code) || "";
+    if (c.includes("popup-blocked")) return "O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.";
+    if (c.includes("unauthorized-domain")) return "Este endereço ainda não foi liberado no Firebase (Authentication → Configurações → Domínios autorizados).";
+    if (c.includes("network")) return "Sem conexão com a internet.";
+    return (e && e.message) || "Não consegui entrar.";
+  };
+  const cancelou = (e) => /popup-closed|cancelled-popup/.test((e && e.code) || "");
+
+  // token do Google Agenda: o Google entrega um que vale 1 hora
+  function guardaToken(cred) {
+    if (cred && cred.accessToken) localStorage.setItem(TK, JSON.stringify({ t: cred.accessToken, exp: Date.now() + 55 * 60000 }));
+  }
+  function token() {
+    try { const x = JSON.parse(localStorage.getItem(TK) || "null"); return x && x.exp > Date.now() ? x.t : null; } catch (e) { return null; }
+  }
+  function provider() {
+    const p = new firebase.auth.GoogleAuthProvider();
+    SCOPES.forEach((s) => p.addScope(s));
+    const u = auth.currentUser;
+    p.setCustomParameters(u && u.email ? { login_hint: u.email } : { prompt: "select_account" });
+    return p;
+  }
+  async function entrar() { const r = await auth.signInWithPopup(provider()); guardaToken(r.credential); }
+  async function reconectar() {
+    const u = auth.currentUser;
+    if (!u) return entrar();
+    const r = await u.reauthenticateWithPopup(provider());
+    guardaToken(r.credential);
+  }
+  async function sair() { localStorage.removeItem(TK); try { await auth.signOut(); } catch (e) {} location.reload(); }
+
+  function telaLogin() {
+    const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt) e.textContent = txt; return e; };
+    const box = el("div", "card"); box.style.cssText = "max-width:460px;margin:60px auto;text-align:center;padding:36px 28px";
+    const ic = el("div", null, "✍️"); ic.style.cssText = "font-size:48px;margin-bottom:6px";
+    const t = el("h2", null, "Presença das Aulas"); t.style.margin = "0 0 8px";
+    const p = el("p", "sub", "Entre com a sua conta Google para ver seus alunos e a sua agenda de aulas.");
+    const btn = el("button", "btn", "Entrar com Google"); btn.style.width = "100%";
+    const msg = el("p", "sub"); msg.style.cssText = "color:var(--danger);margin:14px 0 0";
+    btn.onclick = async () => {
+      btn.disabled = true; msg.textContent = "";
+      try { await entrar(); } catch (e) { if (!cancelou(e)) msg.textContent = msgLogin(e); } finally { btn.disabled = false; }
+    };
+    box.append(ic, t, p, btn, msg);
+    document.getElementById("app").replaceChildren(box);
+  }
+  function ready() {
+    return new Promise((resolve) => {
+      const off = auth.onAuthStateChanged((u) => { if (u) { off(); resolve(u); } else telaLogin(); });
+    });
+  }
+
+  // ---- Google Agenda (API direta) no mesmo formato que o app já usava ----
+  async function api(method, path, query, body) {
+    const t = token();
+    if (!t) throw erro("needs_reauth");
+    const url = new URL("https://www.googleapis.com/calendar/v3" + path);
+    for (const [k, v] of Object.entries(query || {})) if (v != null && v !== "") url.searchParams.set(k, v);
+    let r;
+    try {
+      r = await fetch(url, { method, headers: Object.assign({ Authorization: "Bearer " + t }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { throw erro("server_unavailable", "Sem conexão com o Google."); }
+    if (r.status === 401) { localStorage.removeItem(TK); throw erro("needs_reauth"); }
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      const reason = (j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || "";
+      const msg = (j.error && j.error.message) || ("Erro " + r.status);
+      if (r.status === 403 && /insufficient|scope/i.test(reason + msg)) { localStorage.removeItem(TK); throw erro("needs_reauth"); }
+      if (r.status === 403 && /rate|quota/i.test(reason)) { const e = erro("upstream_error", msg); e.retryable = true; throw e; }
+      throw erro(r.status >= 500 ? "upstream_error" : "erro_google", msg);
+    }
+    return r.status === 204 ? {} : r.json();
+  }
+  const rfc = (s) => new Date(s).toISOString(); // "AAAA-MM-DDTHH:MM:SS" (hora local) → UTC
+  const cal = (id) => "/calendars/" + encodeURIComponent(id);
+  const TOOLS = {
+    async list_calendars() {
+      const out = []; let pt = null, guard = 0;
+      do {
+        const j = await api("GET", "/users/me/calendarList", { maxResults: 250, pageToken: pt });
+        out.push(...(j.items || [])); pt = j.nextPageToken || null;
+      } while (pt && ++guard < 10);
+      return { calendars: out.map((c) => ({ id: c.id, summary: c.summaryOverride || c.summary, primary: !!c.primary })) };
+    },
+    async list_events(i) {
+      const j = await api("GET", cal(i.calendarId) + "/events", {
+        timeMin: rfc(i.startTime), timeMax: rfc(i.endTime), singleEvents: "true", orderBy: "startTime",
+        maxResults: i.pageSize || 250, pageToken: i.pageToken
+      });
+      // a API devolve eventType em minúsculas ("default"); o app espera "DEFAULT"
+      return { events: (j.items || []).map((e) => Object.assign({}, e, { eventType: e.eventType ? String(e.eventType).toUpperCase() : undefined })), nextPageToken: j.nextPageToken };
+    },
+    async create_event(i) {
+      const body = { summary: i.summary, start: { dateTime: i.startTime, timeZone: TZ }, end: { dateTime: i.endTime, timeZone: TZ } };
+      if (i.recurrenceData) body.recurrence = i.recurrenceData;
+      if (i.useDefaultReminders) body.reminders = { useDefault: true };
+      if (i.description) body.description = i.description;
+      return api("POST", cal(i.calendarId) + "/events", { sendUpdates: "none" }, body);
+    },
+    async delete_event(i) { return api("DELETE", cal(i.calendarId) + "/events/" + encodeURIComponent(i.eventId), { sendUpdates: "none" }); }
+  };
+  const calendar = {
+    async callTool(_srv, tool, input) {
+      if (!TOOLS[tool]) throw erro("erro", "Função de agenda desconhecida: " + tool);
+      return { payload: await TOOLS[tool](input || {}) };
+    },
+    async invalidate() {}
+  };
+
+  // ---- downloads: arquivo comum do navegador ----
+  const downloads = {
+    async save({ filename, data }) {
+      const tipo = /\.csv$/i.test(filename) ? "text/csv;charset=utf-8" : /\.json$/i.test(filename) ? "application/json" : "application/octet-stream";
+      const blob = data instanceof Blob ? data : new Blob([data], { type: tipo });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = filename;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  };
+
+  return { erro: null, ready, db, auth, calendar, downloads, reconectar, sair, cancelou, msgLogin, temToken: () => !!token() };
+})();
+</script>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- helpers ----------
+  const $ = (s) => document.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k === "style") el.style.cssText = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat()) {
+      if (c == null || c === false) continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
+  const agoraHM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const DIAS = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+  function parseISO(s) { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); }
+  const fmtData = (s) => { if (!s) return ""; const [y,m,d] = s.split("-"); return `${d}/${m}/${y}`; };
+  const diaSemana = (s) => DIAS[parseISO(s).getDay()];
+  const fmtTs = (ms) => { const d = new Date(ms); return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const COLORS = ["#0f766e","#7c3aed","#c2410c","#0369a1","#be185d","#4d7c0f","#b45309","#4338ca"];
+  const corDe = (id) => { let x = 0; for (const ch of id) x = (x*31 + ch.charCodeAt(0)) >>> 0; return COLORS[x % COLORS.length]; };
+  const iniciais = (n) => n.trim().split(/\s+/).slice(0,2).map(p => p[0] || "").join("").toUpperCase();
+
+  let toastT;
+  function toast(msg, ms = 3200) {
+    const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
+  }
+
+  // ---------- modal ----------
+  function modal({ title, text, fields = [], ok = "Salvar", cancel = "Cancelar", danger = false }) {
+    return new Promise((resolve) => {
+      const box = $("#modalBox"); box.replaceChildren();
+      box.append(h("h3", { text: title }));
+      if (text) box.append(h("p", { text }));
+      const inputs = {};
+      for (const f of fields) {
+        const id = "f_" + f.name;
+        if (f.type === "checkbox") {
+          const inp = h("input", { id, type: "checkbox" }); inp.checked = !!f.value;
+          inputs[f.name] = inp; box.append(h("label", { class: "chk", for: id }, inp, f.label));
+          continue;
+        }
+        box.append(h("label", { for: id, text: f.label }));
+        let inp;
+        if (f.type === "select") {
+          inp = h("select", { id }, f.options.map(o => h("option", { value: o.v, text: o.t })));
+        } else {
+          inp = h("input", { id, type: f.type || "text", placeholder: f.placeholder || "", min: f.min, step: f.step, autocomplete: "off" });
+          inp.dataset.max = f.maxlength || 80;
+        }
+        inp.value = f.value ?? "";
+        inputs[f.name] = inp; box.append(inp);
+      }
+      const close = (v) => { $("#modal").classList.remove("on"); resolve(v); };
+      const okBtn = h("button", { class: danger ? "btn-danger" : "btn", text: ok, onclick: () => {
+        const out = {}; for (const [k, i] of Object.entries(inputs)) out[k] = i.type === "checkbox" ? i.checked : i.value.trim().slice(0, Number(i.dataset.max) || 200);
+        close(out);
+      }});
+      box.append(h("div", { class: "actions" },
+        cancel ? h("button", { class: "btn-plain", text: cancel, onclick: () => close(null) }) : null, okBtn));
+      box.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === "Enter") okBtn.click(); if (e.key === "Escape") close(null); };
+      $("#modal").classList.add("on");
+      const first = Object.values(inputs)[0]; if (first) setTimeout(() => first.focus(), 50);
+    });
+  }
+
+  // ---------- state ----------
+  let db = null, base = null, downloads = null, mcp = null;
+  const S = { alunos: new Map(), responsaveis: new Map(), pacotes: new Map(), aulas: new Map(), faltas: new Map(), relatorios: new Map(), config: {} };
+  const loaded = { alunos: false, responsaveis: false, pacotes: false, aulas: false, faltas: false, relatorios: false };
+  let user = null;
+  let configLoaded = false;
+  let view = { name: "agenda" };
+  let fatal = null, slow = false;
+  const sigCache = new Map();
+
+  const col = (n) => base.collection(n);
+  const alunosOrdenados = () => [...S.alunos.entries()].map(([id, a]) => ({ id, ...a })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const pacotesDoAluno = (aid) => [...S.pacotes.entries()].map(([id, p]) => ({ id, ...p })).filter(p => p.alunoId === aid).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
+  const pacoteAberto = (aid) => pacotesDoAluno(aid).find(p => p.status === "aberto");
+  const aulasDoPacote = (pid) => [...S.aulas.entries()].map(([id, a]) => ({ id, ...a })).filter(a => a.pacoteId === pid)
+    .sort((a, b) => (a.data + (a.hora || "")).localeCompare(b.data + (b.hora || "")));
+
+  async function init() {
+    if (FB.erro) { fatal = FB.erro; render(); return; }
+    user = await FB.ready(); // mostra a tela de login até a pessoa entrar
+    $("#app").replaceChildren(h("div", { class: "status" }, h("div", { class: "spinner" }), "Carregando…"));
+    const timer = setTimeout(() => { slow = true; render(); }, 10000);
+    downloads = FB.downloads; mcp = FB.calendar; db = FB.db;
+    base = db.doc(`data/users/${user.uid}/app`);
+    const onErr = (e) => {
+      clearTimeout(timer);
+      if (e && e.code === "permission-denied") { fatal = `A conta ${user.email || ""} não tem acesso a estes dados. Entre com a conta Google do professor.`; render(); return; }
+      toast("Erro ao carregar dados: " + ((e && (e.message || e.code)) || "desconhecido"));
+    };
+    // includeMetadataChanges: avisa também quando o servidor só confirma o que já estava guardado no aparelho
+    const visto = {};
+    const sub = (name) => col(name).onSnapshot({ includeMetadataChanges: true }, (snap) => {
+      let mudou = !visto[name] || snap.docChanges().length > 0;
+      visto[name] = true;
+      S[name] = new Map(snap.docs.map(d => [d.id, d.data()]));
+      if (!snap.metadata.fromCache && !loaded[name]) { loaded[name] = true; mudou = true; }
+      if (Object.values(loaded).every(Boolean)) { clearTimeout(timer); if (slow) { slow = false; mudou = true; } }
+      if (mudou) render();
+    }, onErr);
+    sub("alunos"); sub("responsaveis"); sub("pacotes"); sub("aulas"); sub("faltas"); sub("relatorios");
+    base.onSnapshot((d) => {
+      const novo = (d.exists && d.data()) || {};
+      const mudouCal = JSON.stringify(novo.calendarios || null) !== JSON.stringify(S.config.calendarios || null);
+      S.config = novo;
+      if (!configLoaded || mudouCal) { configLoaded = true; cal.key = null; month.key = null; render(); }
+    }, (e) => { configLoaded = true; onErr(e); render(); });
+  }
+
+  // ---------- render ----------
+  let renderPendente = false;
+  function render() {
+    // enquanto o professor escreve o texto do relatório, não redesenha (para não perder o cursor)
+    const ae = document.activeElement;
+    if (view.name === "relAluno" && ae && ae.classList && ae.classList.contains("rl-txt")) { renderPendente = true; return; }
+    renderPendente = false;
+    const app = $("#app");
+    if (fatal) { app.replaceChildren(h("div", { class: "status", text: fatal })); return; }
+    if (!db || !Object.values(loaded).some(Boolean) && S.alunos.size === 0 && !slow) {
+      if (!app.querySelector(".spinner")) app.replaceChildren(h("div", { class: "status" }, h("div", { class: "spinner" }), "Carregando…"));
+      if (!slow) return;
+    }
+    const frag = [];
+    if (slow) frag.push(h("div", { class: "notice", text: "Não consegui confirmar os dados com o servidor ainda — o que aparece pode estar desatualizado. Verifique a internet." }));
+    if (view.name === "aluno" && S.alunos.has(view.id)) frag.push(...renderAluno(view.id));
+    else if (view.name === "relAluno" && S.alunos.has(view.id)) frag.push(...renderRelAluno(view.id));
+    else if (view.name === "agenda") frag.push(...renderAgenda());
+    else if (view.name === "relatorio") frag.push(...renderRelatorio());
+    else if (view.name === "responsaveis") frag.push(...renderResponsaveis());
+    else { view = { name: "alunos" }; frag.push(...renderHome()); }
+    app.replaceChildren(...frag);
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (view.name === "aluno" || view.name === "relAluno" ? "alunos" : view.name)));
+    drawMiniSigs();
+    if (view.name === "agenda") ensureWeek();
+    if (view.name === "relatorio" || view.name === "relAluno") ensureMonth();
+  }
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = { name: b.dataset.tab }; render(); scrollTo(0, 0); });
+
+  // ---------- Google Agenda ----------
+  const CAL = "Google Calendar";
+  const norm = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/\s+/g, " ");
+  const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  const hmLocal = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const dtArg = (d) => `${isoLocal(d)}T00:00:00`;
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  let weekStart = mondayOf(new Date());
+  const cal = { key: null, status: "idle", events: [], err: null };
+  const month = { key: null, status: "idle", events: [], err: null, start: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
+  let calList = null; // agendas do Google (list_calendars)
+
+  function erroCal(e) {
+    const c = e && e.code;
+    if (c === "needs_reauth") return { t: "Reconecte o Google Agenda", d: "Por segurança, o Google pede para reconectar a agenda de tempos em tempos (cerca de 1 hora). Toque no botão e escolha a sua conta.", retry: false, reauth: true };
+    if (c === "server_unavailable" || c === "upstream_error") return { t: "Google Agenda fora do ar", d: "Não consegui falar com o Google agora. Tente de novo em instantes.", retry: true };
+    return { t: "Erro ao ler a agenda", d: (e && e.message) || "Erro desconhecido.", retry: true };
+  }
+  async function callCal(tool, input, tentativa = 0) {
+    try {
+      const r = await mcp.callTool(CAL, tool, input, { cache: { staleTime: 60000, gcTime: 600000 } });
+      let p = r.payload;
+      if (typeof p === "string") { try { p = JSON.parse(p); } catch {} }
+      return p || {};
+    } catch (e) {
+      if (e && e.retryable && tentativa === 0) {
+        await new Promise(r => setTimeout(r, Math.min(e.retryAfterMs || 0, 10000) + 600 + Math.random() * 800));
+        return callCal(tool, input, 1);
+      }
+      throw e;
+    }
+  }
+  // abre a janela do Google para renovar o acesso à agenda (precisa vir de um toque)
+  async function reconectarAgenda() {
+    try { await FB.reconectar(); calList = null; cal.key = null; month.key = null; render(); return true; }
+    catch (e) { if (!FB.cancelou(e)) toast(FB.msgLogin(e), 6000); return false; }
+  }
+  // garante o acesso à agenda antes de uma ação; pergunta se precisa reconectar
+  async function agendaPronta() {
+    if (FB.temToken()) return true;
+    const ok = await modal({ title: "Reconectar o Google Agenda", text: "O acesso à agenda expirou (o Google pede isso a cada hora). Toque em Reconectar e escolha a sua conta.", ok: "Reconectar" });
+    return ok ? reconectarAgenda() : false;
+  }
+  async function agendasEscolhidas() {
+    if (Array.isArray(S.config.calendarios) && S.config.calendarios.length) return S.config.calendarios;
+    if (!calList) { const p = await callCal("list_calendars", {}); calList = p.calendars || p.items || []; }
+    const pick = calList.filter(c => ["aulas", "avulsa"].includes(norm(c.summary))).map(c => ({ id: c.id, nome: c.summary }));
+    return pick;
+  }
+  // listas anotadas pela Plataforma de Aulas na descrição do evento: "📄 Lista 5 – Matemática"
+  function listasDaDescricao(d) {
+    const txt = String(d || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
+    const out = [], re = /📄\s*Lista\s+(\d+)(?:[ \t]*[–—-][ \t]*([^\n]+))?/g; let m;
+    while ((m = re.exec(txt))) out.push({ n: Number(m[1]), disc: (m[2] || "").trim() });
+    return out;
+  }
+  async function buscarEventos(ini, fim) {
+    const cals = await agendasEscolhidas();
+    if (!cals.length) { const e = new Error("sem agenda"); e.code = "no_calendar"; throw e; }
+    const out = [];
+    for (const c of cals) {
+      let token = null, guard = 0;
+      do {
+        const input = { calendarId: c.id, startTime: dtArg(ini), endTime: dtArg(fim), orderBy: "startTime", pageSize: 250 };
+        if (token) input.pageToken = token;
+        const p = await callCal("list_events", input);
+        for (const e of (p.events || p.items || [])) {
+          if (!e.start || !e.start.dateTime || e.status === "cancelled") continue;
+          if (e.eventType && e.eventType !== "DEFAULT") continue;
+          const ini2 = new Date(e.start.dateTime), fim2 = new Date(e.end && e.end.dateTime ? e.end.dateTime : e.start.dateTime);
+          out.push({
+            id: e.id, calId: c.id, calNome: c.nome, titulo: (e.summary || "(sem título)").trim(),
+            inicio: ini2, fim: fim2, data: isoLocal(ini2), hora: hmLocal(ini2), horaFim: hmLocal(fim2),
+            tipo: (norm(c.nome) === "avulsa" || !e.recurringEventId) ? "avulsa" : "fixa",
+            listas: listasDaDescricao(e.description)
+          });
+        }
+        token = p.nextPageToken || null;
+      } while (token && ++guard < 10);
+    }
+    out.sort((a, b) => a.inicio - b.inicio);
+    return out;
+  }
+  async function carregar(state, ini, fim, key) {
+    state.key = key; state.status = "loading"; state.err = null; render();
+    try {
+      const evs = await buscarEventos(ini, fim);
+      if (state.key !== key) return;
+      state.events = evs; state.status = "ok";
+    } catch (e) {
+      if (state.key !== key) return;
+      state.status = "error"; state.err = e && e.code === "no_calendar"
+        ? { t: "Nenhuma agenda escolhida", d: "Não encontrei agendas chamadas “Aulas” ou “Avulsa”. Escolha as agendas em ⚙️ Configurações.", retry: false }
+        : erroCal(e);
+    }
+    render();
+  }
+  function ensureWeek() {
+    if (!mcp || !configLoaded) return;
+    const key = isoLocal(weekStart);
+    if (cal.key !== key) carregar(cal, weekStart, addDays(weekStart, 7), key);
+  }
+  function ensureMonth() {
+    if (!mcp || !configLoaded) return;
+    const s = month.start, key = isoLocal(s);
+    if (month.key !== key) carregar(month, s, new Date(s.getFullYear(), s.getMonth() + 1, 1), key);
+  }
+
+  // ligação evento ↔ aluno ↔ aula
+  function alunoDoEvento(ev) {
+    const t = norm(ev.titulo);
+    const lista = alunosOrdenados();
+    let a = lista.find(x => norm(x.nome) === t);
+    if (a) return a.id;
+    const porPrimeiro = lista.filter(x => norm(x.nome).split(" ")[0] === t);
+    return porPrimeiro.length === 1 ? porPrimeiro[0].id : null;
+  }
+  function aulaDoEvento(ev) {
+    for (const [id, a] of S.aulas) if (a.eventId === ev.id) return { id, ...a };
+    const aid = alunoDoEvento(ev);
+    if (!aid) return null;
+    for (const [id, a] of S.aulas) if (!a.eventId && a.alunoId === aid && a.data === ev.data) return { id, ...a };
+    return null;
+  }
+  function statusOf(ev) {
+    const aula = aulaDoEvento(ev);
+    if (aula) return { k: "ok", label: "✓ Assinada", aula };
+    const f = S.faltas.get(ev.id);
+    if (f) return f.tipo === "desmarcada" ? { k: "desmarcada", label: "Desmarcada", falta: f } : { k: "falta", label: "✗ Faltou", falta: f };
+    const now = new Date();
+    if (ev.fim < now) return { k: "pendente", label: "⏳ Sem assinatura" };
+    if (ev.inicio <= now) return { k: "agora", label: "● Agora" };
+    return { k: "futura", label: "Agendada" };
+  }
+
+  function calMsg(state, retryFn) {
+    if (!mcp) return h("div", { class: "cal-msg" }, h("b", { text: "Agenda indisponível" }), "Recarregue a página.");
+    if (state.status === "error") {
+      const e = state.err;
+      return h("div", { class: "cal-msg" }, h("b", { text: e.t }), h("p", { text: e.d }),
+        e.reauth ? h("button", { class: "btn", text: "🔄 Reconectar agenda", onclick: reconectarAgenda }) : null,
+        e.retry ? h("button", { class: "btn", text: "Tentar de novo", onclick: () => { state.key = null; retryFn(); } }) : null);
+    }
+    return h("div", { class: "status" }, h("div", { class: "spinner" }), "Lendo a agenda…");
+  }
+
+  function renderAgenda() {
+    const out = [];
+    const fimSem = addDays(weekStart, 6);
+    const titulo = `${pad2(weekStart.getDate())}/${pad2(weekStart.getMonth()+1)} a ${pad2(fimSem.getDate())}/${pad2(fimSem.getMonth()+1)}`;
+    out.push(h("div", { class: "wk-bar" },
+      h("h2", { text: "Semana de " + titulo }),
+      h("button", { class: "btn-soft", "aria-label": "Semana anterior", text: "‹", onclick: () => { weekStart = addDays(weekStart, -7); render(); } }),
+      h("button", { class: "btn-soft", text: "Hoje", onclick: () => { weekStart = mondayOf(new Date()); render(); } }),
+      h("button", { class: "btn-soft", "aria-label": "Próxima semana", text: "›", onclick: () => { weekStart = addDays(weekStart, 7); render(); } }),
+      h("button", { class: "icon-btn", title: "Atualizar", "aria-label": "Atualizar agenda", text: "⟳", onclick: async () => { try { await mcp && mcp.invalidate(CAL); } catch {} cal.key = null; render(); } })
+    ));
+    if (!mcp || cal.status !== "ok" || cal.key !== isoLocal(weekStart)) { out.push(calMsg(cal, ensureWeek)); return out; }
+
+    const dias = [];
+    for (let i = 0; i < 7; i++) dias.push(addDays(weekStart, i));
+    const porDia = new Map(dias.map(d => [isoLocal(d), []]));
+    for (const ev of cal.events) if (porDia.has(ev.data)) porDia.get(ev.data).push(ev);
+    const mostrar = dias.filter((d, i) => i < 6 || porDia.get(isoLocal(d)).length);
+    const hoje = hojeISO();
+    const grid = h("div", { class: "week", style: `--cols:${mostrar.length}` });
+    for (const d of mostrar) {
+      const iso = isoLocal(d), evs = porDia.get(iso);
+      const col = h("div", { class: "day" + (iso === hoje ? " today" : "") },
+        h("h5", {}, h("span", { text: DIAS[d.getDay()] }), h("span", { text: `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}` })));
+      if (!evs.length) col.append(h("div", { class: "none", text: "—" }));
+      for (const ev of evs) {
+        const st = statusOf(ev);
+        col.append(h("button", { class: `ev ${st.k}`, onclick: () => acoesEvento(ev) },
+          h("div", { class: "hr", text: `${ev.hora}–${ev.horaFim}` }),
+          h("div", { class: "nm", text: ev.titulo }),
+          h("span", { class: "chip", text: st.label }),
+          ev.tipo === "avulsa" ? h("span", { class: "tag", text: "avulsa" }) : null
+        ));
+      }
+      grid.append(col);
+    }
+    out.push(grid);
+    const evs = cal.events.filter(e => porDia.has(e.data));
+    const c = (k) => evs.filter(e => statusOf(e).k === k).length;
+    out.push(h("div", { class: "legend" },
+      h("span", { text: `${evs.length} aula${evs.length === 1 ? "" : "s"} na semana` }),
+      h("span", { text: `✓ ${c("ok")} assinada${c("ok") === 1 ? "" : "s"}` }),
+      c("pendente") ? h("span", { style: "color:#b54708;font-weight:800", text: `⏳ ${c("pendente")} sem assinatura` }) : null,
+      c("falta") ? h("span", { text: `✗ ${c("falta")} falta${c("falta") === 1 ? "" : "s"}` }) : null,
+      h("span", { text: "Toque numa aula para assinar ou marcar falta." })
+    ));
+    return out;
+  }
+
+  // menu de ações de um evento
+  function sheet(title, sub, actions) {
+    return new Promise((resolve) => {
+      const box = $("#modalBox"); box.replaceChildren();
+      box.append(h("h3", { text: title }));
+      if (sub) box.append(h("p", { text: sub }));
+      const close = (v) => { $("#modal").classList.remove("on"); resolve(v); };
+      const btns = h("div", { class: "sheet-btns" });
+      for (const a of actions) btns.append(h("button", { class: a.cls || "btn-soft", text: a.label, onclick: () => close(a.k) }));
+      btns.append(h("button", { class: "btn-plain", text: "Fechar", onclick: () => close(null) }));
+      box.append(btns);
+      box.onkeydown = (e) => { if (e.key === "Escape") close(null); };
+      $("#modal").classList.add("on");
+    });
+  }
+  async function acoesEvento(ev) {
+    const st = statusOf(ev), aid = alunoDoEvento(ev);
+    const sub = `${diaSemana(ev.data)}, ${fmtData(ev.data)} · ${ev.hora}–${ev.horaFim} · aula ${ev.tipo}`;
+    let acts;
+    if (st.k === "ok") acts = [{ k: "aluno", label: "Ver assinaturas do aluno" }, { k: "apagar", label: "Apagar o registro desta aula", cls: "btn-plain" }];
+    else if (st.k === "falta" || st.k === "desmarcada") acts = [{ k: "assinar", label: "✍️ Assinar presença mesmo assim", cls: "btn" }, { k: "limpar", label: st.k === "falta" ? "Remover a falta" : "Remover “desmarcada”" }];
+    else acts = [{ k: "assinar", label: "✍️ Assinar presença", cls: "btn" }, { k: "falta", label: "✗ Aluno faltou" }, { k: "desmarcada", label: "↩️ Aula desmarcada / remarcada" }];
+    if (aid && st.k !== "ok") acts.push({ k: "aluno", label: "Abrir o aluno" });
+    const r = await sheet(ev.titulo, sub, acts);
+    if (!r) return;
+    try {
+      if (r === "aluno") { view = { name: "aluno", id: aid || st.aula.alunoId }; render(); scrollTo(0, 0); }
+      else if (r === "apagar") apagarAula(st.aula);
+      else if (r === "falta" || r === "desmarcada") {
+        await col("faltas").doc(ev.id).set({ alunoId: aid || null, titulo: ev.titulo, data: ev.data, hora: ev.hora, tipo: r, criadoEm: Date.now() });
+        toast(r === "falta" ? "Falta registrada." : "Marcada como desmarcada.");
+      }
+      else if (r === "limpar") { await col("faltas").doc(ev.id).delete(); toast("Removido."); }
+      else if (r === "assinar") {
+        let alunoId = aid;
+        if (!alunoId) {
+          const m = await modal({ title: "Aluno novo", text: `“${ev.titulo}” ainda não está cadastrado. Confirme o nome para cadastrar.`, fields: [{ name: "nome", label: "Nome do aluno", value: ev.titulo }], ok: "Cadastrar e assinar" });
+          if (!m || !m.nome) return;
+          const ref = col("alunos").doc();
+          await ref.set({ nome: m.nome, criadoEm: Date.now() });
+          alunoId = ref.id;
+        }
+        let p = pacoteAberto(alunoId), pid = p && p.id;
+        if (!pid) {
+          const d = parseISO(ev.data);
+          const ref = col("pacotes").doc();
+          await ref.set({ alunoId, nome: `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: 0, status: "aberto", criadoEm: Date.now() });
+          pid = ref.id;
+          toast("Pacote novo aberto automaticamente.");
+        }
+        abrirAssinatura(alunoId, pid, { data: ev.data, hora: ev.hora, eventId: ev.id, tipo: ev.tipo });
+      }
+    } catch { toast("Não consegui salvar. Tente de novo."); }
+  }
+
+  // ---------- relatório do mês ----------
+  function linhasDoMes() {
+    const s = month.start, e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+    const ini = isoLocal(s), fim = isoLocal(e);
+    const rows = month.events.map(ev => {
+      const st = statusOf(ev), aid = alunoDoEvento(ev) || (st.aula && st.aula.alunoId);
+      return { data: ev.data, hora: ev.hora, aluno: aid && S.alunos.get(aid) ? S.alunos.get(aid).nome : ev.titulo, tipo: ev.tipo, st, conteudo: st.aula ? st.aula.conteudo : "" };
+    });
+    // aulas assinadas que não estão na agenda (registro manual)
+    const usados = new Set(rows.filter(r => r.st.aula).map(r => r.st.aula.id));
+    for (const [id, a] of S.aulas) {
+      if (usados.has(id) || a.data < ini || a.data >= fim) continue;
+      rows.push({ data: a.data, hora: a.hora || "", aluno: S.alunos.get(a.alunoId) ? S.alunos.get(a.alunoId).nome : "—", tipo: "fora da agenda", st: { k: "ok", label: "✓ Assinada" }, conteudo: a.conteudo || "" });
+    }
+    rows.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+    return rows;
+  }
+  function renderRelatorio() {
+    const s = month.start;
+    const out = [h("div", { class: "wk-bar" },
+      h("h2", { text: `${MESES[s.getMonth()][0].toUpperCase() + MESES[s.getMonth()].slice(1)} de ${s.getFullYear()}` }),
+      h("button", { class: "btn-soft", "aria-label": "Mês anterior", text: "‹", onclick: () => { month.start = new Date(s.getFullYear(), s.getMonth() - 1, 1); render(); } }),
+      h("button", { class: "btn-soft", text: "Este mês", onclick: () => { const n = new Date(); month.start = new Date(n.getFullYear(), n.getMonth(), 1); render(); } }),
+      h("button", { class: "btn-soft", "aria-label": "Próximo mês", text: "›", onclick: () => { month.start = new Date(s.getFullYear(), s.getMonth() + 1, 1); render(); } })
+    )];
+    if (!mcp || month.status !== "ok" || month.key !== isoLocal(s)) { out.push(calMsg(month, ensureMonth)); return out; }
+    const rows = linhasDoMes();
+    const cnt = (k) => rows.filter(r => r.st.k === k).length;
+    out.push(h("div", { class: "summary" },
+      h("div", { class: "stat" }, h("b", { text: rows.length }), h("span", { text: "aulas no mês" })),
+      h("div", { class: "stat" }, h("b", { text: cnt("ok"), style: "color:#05603a" }), h("span", { text: "dadas (assinadas)" })),
+      h("div", { class: "stat" }, h("b", { text: cnt("falta"), style: "color:#b42318" }), h("span", { text: "faltas" })),
+      h("div", { class: "stat" }, h("b", { text: cnt("desmarcada") }), h("span", { text: "desmarcadas" })),
+      h("div", { class: "stat" }, h("b", { text: cnt("pendente"), style: "color:#b54708" }), h("span", { text: "sem assinatura" }))
+    ));
+    // por aluno
+    const por = new Map();
+    for (const r of rows) {
+      const x = por.get(r.aluno) || { aluno: r.aluno, total: 0, ok: 0, falta: 0, desm: 0, pend: 0 };
+      x.total++; if (r.st.k === "ok") x.ok++; else if (r.st.k === "falta") x.falta++; else if (r.st.k === "desmarcada") x.desm++; else if (r.st.k === "pendente") x.pend++;
+      por.set(r.aluno, x);
+    }
+    out.push(h("h4", { class: "sec", style: "margin-top:6px", text: "Por aluno" }));
+    out.push(h("table", { class: "tbl" },
+      h("tr", {}, ["Aluno", "Agendadas", "Dadas", "Faltas", "Desmarcadas", "Sem assinatura"].map(t => h("th", { text: t }))),
+      [...por.values()].sort((a, b) => a.aluno.localeCompare(b.aluno, "pt-BR")).map(x => h("tr", {},
+        h("td", { text: x.aluno, style: "font-weight:700" }), h("td", { class: "num", text: x.total }), h("td", { class: "num", text: x.ok }),
+        h("td", { class: "num", text: x.falta || "–" }), h("td", { class: "num", text: x.desm || "–" }), h("td", { class: "num", text: x.pend || "–" })))
+    ));
+    out.push(h("h4", { class: "sec", text: "Todas as aulas" }));
+    out.push(h("table", { class: "tbl" },
+      h("tr", {}, ["Data", "Dia", "Horário", "Aluno", "Tipo", "Situação"].map(t => h("th", { text: t }))),
+      rows.map(r => h("tr", {},
+        h("td", { text: fmtData(r.data) }), h("td", { text: diaSemana(r.data) }), h("td", { text: r.hora }),
+        h("td", { text: r.aluno, style: "font-weight:700" }), h("td", { text: r.tipo }), h("td", {}, h("span", { class: "chip", text: r.st.label }))))
+    ));
+    out.push(h("div", { class: "actions" }, h("button", { class: "btn-soft", text: "⬇️ Baixar planilha (CSV)", onclick: () => baixarCSV(rows) })));
+    return out;
+  }
+  async function baixarCSV(rows) {
+    const esc = (v) => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const sit = { ok: "Dada", falta: "Falta", desmarcada: "Desmarcada", pendente: "Sem assinatura", agora: "Em andamento", futura: "Agendada" };
+    const linhas = [["Data", "Dia", "Horário", "Aluno", "Tipo", "Situação", "Conteúdo"].join(";")];
+    for (const r of rows) linhas.push([fmtData(r.data), diaSemana(r.data), r.hora, r.aluno, r.tipo, sit[r.st.k] || r.st.k, r.conteudo].map(esc).join(";"));
+    const s = month.start;
+    if (!downloads) { toast("Abra a página no navegador (Chrome) para baixar a planilha.", 6000); return; }
+    try { await downloads.save({ filename: `Aulas ${s.getFullYear()}-${pad2(s.getMonth()+1)}.csv`, data: "﻿" + linhas.join("\r\n") }); toast("Planilha salva ✓"); }
+    catch (e) { toast(e && e.code === "declined" ? "Download cancelado." : "Não consegui salvar a planilha aqui. Tente pelo navegador.", 5000); }
+  }
+
+  // ---------- relatório mensal do aluno (para os pais) ----------
+  const ST_REL = [["fez", "✓ Fez", "Fez"], ["parcial", "½ Em parte", "Fez em parte"], ["nao", "✗ Não fez", "Não fez"]];
+  const mesKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  const nomeMes = (d) => `${MESES[d.getMonth()][0].toUpperCase() + MESES[d.getMonth()].slice(1)} de ${d.getFullYear()}`;
+  const listaKey = (l) => `${l.n}|${norm(l.disc)}`;
+  const listaNome = (l) => `Lista ${l.n}${l.disc ? " – " + l.disc : ""}`;
+  function relDoc(aid) { return S.relatorios.get(`${aid}_${mesKey(month.start)}`) || {}; }
+  function relSalvar(aid, patch) {
+    const id = `${aid}_${mesKey(month.start)}`;
+    const atual = S.relatorios.get(id) || {};
+    const novo = { ...atual, ...patch, alunoId: aid, mes: mesKey(month.start), atualizadoEm: Date.now() };
+    S.relatorios.set(id, novo);
+    return col("relatorios").doc(id).set(novo).catch(() => toast("Não consegui salvar o relatório. Verifique a internet."));
+  }
+  function dadosRelatorio(aid) {
+    const evs = month.events.filter(ev => alunoDoEvento(ev) === aid || (statusOf(ev).aula && statusOf(ev).aula.alunoId === aid));
+    const st = evs.map(statusOf);
+    const ini = isoLocal(month.start), fim = isoLocal(new Date(month.start.getFullYear(), month.start.getMonth() + 1, 1));
+    const usados = new Set(st.filter(x => x.aula).map(x => x.aula.id));
+    let foraAgenda = 0;
+    for (const [id, a] of S.aulas) if (a.alunoId === aid && !usados.has(id) && a.data >= ini && a.data < fim) foraAgenda++;
+    const aulas = { agendadas: evs.length, dadas: st.filter(x => x.k === "ok").length + foraAgenda, faltas: st.filter(x => x.k === "falta").length, desmarcadas: st.filter(x => x.k === "desmarcada").length };
+    const vistos = new Map();
+    for (const ev of evs) for (const l of ev.listas || []) { const k = listaKey(l); if (!vistos.has(k)) vistos.set(k, { ...l, data: ev.data, auto: true }); }
+    const r = relDoc(aid);
+    for (const l of (r.extras || [])) { const k = listaKey(l); if (!vistos.has(k)) vistos.set(k, { ...l, auto: false }); }
+    const listas = [...vistos.values()].filter(l => !(r.ocultas || []).includes(listaKey(l)))
+      .sort((a, b) => (a.data || "9").localeCompare(b.data || "9") || a.n - b.n);
+    return { aulas, listas, texto: r.texto || "", status: r.status || {} };
+  }
+  function renderRelAluno(aid) {
+    const a = S.alunos.get(aid), s = month.start;
+    const out = [h("div", { class: "aluno-head" },
+      h("button", { class: "icon-btn", "aria-label": "Voltar", text: "←", onclick: () => { view = { name: "aluno", id: aid }; render(); } }),
+      h("div", { class: "avatar", style: `background:${corDe(aid)}`, text: iniciais(a.nome) }),
+      h("h2", { text: "Relatório de " + a.nome }))];
+    out.push(h("div", { class: "wk-bar" },
+      h("h2", { text: nomeMes(s) }),
+      h("button", { class: "btn-soft", "aria-label": "Mês anterior", text: "‹", onclick: () => { month.start = new Date(s.getFullYear(), s.getMonth() - 1, 1); render(); } }),
+      h("button", { class: "btn-soft", text: "Este mês", onclick: () => { const n = new Date(); month.start = new Date(n.getFullYear(), n.getMonth(), 1); render(); } }),
+      h("button", { class: "btn-soft", "aria-label": "Próximo mês", text: "›", onclick: () => { month.start = new Date(s.getFullYear(), s.getMonth() + 1, 1); render(); } }),
+      h("button", { class: "icon-btn", title: "Atualizar", "aria-label": "Atualizar agenda", text: "⟳", onclick: async () => { try { await mcp && mcp.invalidate(CAL); } catch {} month.key = null; render(); } })
+    ));
+    if (!mcp || month.status !== "ok" || month.key !== isoLocal(s)) { out.push(calMsg(month, ensureMonth)); return out; }
+    const d = dadosRelatorio(aid);
+    out.push(h("div", { class: "summary" },
+      h("div", { class: "stat" }, h("b", { text: d.aulas.dadas, style: "color:#05603a" }), h("span", { text: "aulas dadas" })),
+      h("div", { class: "stat" }, h("b", { text: d.aulas.faltas, style: "color:#b42318" }), h("span", { text: "faltas" })),
+      h("div", { class: "stat" }, h("b", { text: d.listas.length }), h("span", { text: "listas no mês" })),
+      h("div", { class: "stat" }, h("b", { text: d.listas.filter(l => d.status[listaKey(l)] === "fez").length, style: "color:#05603a" }), h("span", { text: "listas feitas" }))
+    ));
+    // listas
+    out.push(h("h4", { class: "sec", style: "margin-top:6px", text: "1. Listas do mês" }));
+    const box = h("div", { class: "card" });
+    if (!d.listas.length) box.append(h("div", { class: "empty", text: "Nenhuma lista anotada na agenda neste mês. As listas geradas na Plataforma de Aulas aparecem aqui sozinhas." }));
+    for (const l of d.listas) {
+      const k = listaKey(l), cur = d.status[k];
+      box.append(h("div", { class: "rl-row" },
+        h("div", { class: "rl-n" }, listaNome(l), h("small", { text: l.data ? `entregue em ${fmtData(l.data)}` : "adicionada à mão" })),
+        h("div", { class: "rl-st" }, ST_REL.map(([v, t]) => h("button", { class: `${v}${cur === v ? " on" : ""}`, text: t, onclick: () => {
+          const status = { ...d.status }; if (status[k] === v) delete status[k]; else status[k] = v; relSalvar(aid, { status }); render();
+        } }))),
+        h("button", { class: "icon-btn", title: "Tirar do relatório", "aria-label": "Tirar do relatório", text: "✕", onclick: () => {
+          const r = relDoc(aid);
+          if (l.auto) relSalvar(aid, { ocultas: [...(r.ocultas || []), k] });
+          else relSalvar(aid, { extras: (r.extras || []).filter(x => listaKey(x) !== k) });
+          render();
+        } })
+      ));
+    }
+    box.append(h("div", { class: "actions" }, h("button", { class: "btn-soft", text: "＋ Adicionar lista à mão", onclick: async () => {
+      const m = await modal({ title: "Adicionar lista", fields: [{ name: "n", label: "Número da lista", type: "number", min: 1 }, { name: "disc", label: "Matéria", placeholder: "Matemática" }], ok: "Adicionar" });
+      if (!m || !(Number(m.n) > 0)) return;
+      const r = relDoc(aid), l = { n: Number(m.n), disc: m.disc };
+      relSalvar(aid, { extras: [...(r.extras || []).filter(x => listaKey(x) !== listaKey(l)), l], ocultas: (r.ocultas || []).filter(x => x !== listaKey(l)) });
+      render();
+    } })));
+    out.push(box);
+    // texto
+    out.push(h("h4", { class: "sec", text: "2. Como o aluno está" }));
+    const ta = h("textarea", { class: "rl-txt", placeholder: "Escreva aqui como o aluno está indo: evolução, dificuldades, comportamento, próximos passos…" });
+    ta.value = d.texto;
+    let tTimer;
+    ta.addEventListener("input", (e) => { if (e.isComposing) return; clearTimeout(tTimer); tTimer = setTimeout(() => relSalvar(aid, { texto: ta.value }), 800); });
+    ta.addEventListener("blur", () => { clearTimeout(tTimer); if (ta.value !== (relDoc(aid).texto || "")) relSalvar(aid, { texto: ta.value }); if (renderPendente) setTimeout(() => { if (renderPendente) render(); }, 400); });
+    out.push(h("div", { class: "card" }, ta, h("div", { class: "sub", style: "margin:8px 0 0;font-size:14px", text: "Salva sozinho enquanto você escreve." })));
+    out.push(h("div", { class: "actions" }, h("button", { class: "btn", text: "📄 Gerar PDF para os pais", onclick: () => { clearTimeout(tTimer); relSalvar(aid, { texto: ta.value }); pdfRelatorio(aid); } })));
+    return out;
+  }
+  async function pdfRelatorio(aid) {
+    if (!window.jspdf) { toast("Biblioteca de PDF não carregou. Verifique a internet."); return; }
+    const a = S.alunos.get(aid), d = dadosRelatorio(aid), s = month.start;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const W = 210, H = 297, M = 18, teal = [15, 118, 110];
+    const novaPag = () => { doc.addPage(); doc.setFillColor(...teal); doc.rect(0, 0, W, 4, "F"); return 18; };
+    doc.setFillColor(...teal); doc.rect(0, 0, W, 4, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(30, 41, 55);
+    doc.text("Relatório mensal", M, 20);
+    doc.setFontSize(12.5); doc.setFont("helvetica", "normal"); doc.setTextColor(80, 90, 100);
+    doc.text(`${a.nome} · ${nomeMes(s)}`, M, 28);
+    if (S.config.professor) { doc.setFontSize(10.5); doc.text("Professor: " + S.config.professor, M, 34); }
+    let y = S.config.professor ? 44 : 40;
+    // quadros de resumo
+    const feitas = d.listas.filter(l => d.status[listaKey(l)] === "fez").length;
+    const boxes = [[d.aulas.dadas, "aulas dadas"], [d.aulas.faltas, "faltas"], [d.listas.length, "listas no mês"], [feitas, "listas feitas"]];
+    const bw = (W - 2 * M - 3 * 4) / 4;
+    boxes.forEach(([v, t], i) => {
+      const x = M + i * (bw + 4);
+      doc.setFillColor(230, 244, 241); doc.roundedRect(x, y, bw, 20, 3, 3, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(...teal); doc.text(String(v), x + bw / 2, y + 10, { align: "center" });
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(80, 90, 100); doc.text(t, x + bw / 2, y + 16, { align: "center" });
+    });
+    y += 32;
+    // listas
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(30, 41, 55); doc.text("Listas de exercícios", M, y); y += 4;
+    if (!d.listas.length) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(100, 110, 120); doc.text("Nenhuma lista neste mês.", M, y); y += 6; }
+    else {
+      const rowH = 9;
+      doc.setFillColor(230, 244, 241); doc.rect(M, y, W - 2 * M, 8, "F");
+      doc.setFontSize(10); doc.setTextColor(...teal); doc.text("Lista", M + 3, y + 5.5); doc.text("Entregue em", M + 95, y + 5.5); doc.text("Situação", M + 135, y + 5.5);
+      y += 8;
+      const cor = { fez: [5, 96, 58], parcial: [181, 71, 8], nao: [180, 35, 24] };
+      d.listas.forEach((l, i) => {
+        if (y + rowH > H - 25) y = novaPag();
+        if (i % 2 === 1) { doc.setFillColor(250, 248, 244); doc.rect(M, y, W - 2 * M, rowH, "F"); }
+        const st = d.status[listaKey(l)], mid = y + 6;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(30, 41, 55);
+        doc.text(listaNome(l), M + 3, mid);
+        doc.setTextColor(90, 100, 110); doc.text(l.data ? fmtData(l.data) : "—", M + 95, mid);
+        if (st) { const c = cor[st]; doc.setFillColor(...c); doc.circle(M + 137, mid - 1.3, 1.6, "F"); doc.setFont("helvetica", "bold"); doc.setTextColor(...c); doc.text(ST_REL.find(x => x[0] === st)[2], M + 141, mid); }
+        else { doc.setTextColor(150, 155, 160); doc.text("—", M + 135, mid); }
+        doc.setDrawColor(225, 220, 210); doc.line(M, y + rowH, W - M, y + rowH);
+        y += rowH;
+      });
+    }
+    // texto do professor
+    y += 12;
+    if (d.texto.trim()) {
+      if (y + 20 > H - 25) y = novaPag();
+      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(30, 41, 55); doc.text("Comentários do professor", M, y); y += 7;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(50, 60, 70);
+      for (const par of d.texto.trim().split(/\n/)) {
+        const linhas = par.trim() ? doc.splitTextToSize(par, W - 2 * M) : [""];
+        for (const ln of linhas) { if (y > H - 22) y = novaPag(); doc.text(ln, M, y); y += 5.6; }
+        y += 1.5;
+      }
+    }
+    const total = doc.getNumberOfPages();
+    for (let i = 1; i <= total; i++) {
+      doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(150, 155, 160);
+      doc.text(`Gerado em ${fmtTs(Date.now()).slice(0, 10)}`, M, H - 8);
+      if (total > 1) doc.text(`Página ${i} de ${total}`, W - M, H - 8, { align: "right" });
+    }
+    const filename = safeName(`Relatório - ${a.nome} - ${MESES[s.getMonth()]} ${s.getFullYear()}.pdf`);
+    if (!downloads) { toast("Abra a página no navegador (Chrome) do tablet para baixar o PDF.", 6000); return; }
+    try { await downloads.save({ filename, data: doc.output("blob") }); toast("PDF salvo ✓"); }
+    catch (e) { toast(e && e.code === "declined" ? "Download cancelado." : "Não consegui salvar o PDF aqui. Tente pelo navegador.", 6000); }
+  }
+
+  function renderHome() {
+    const alunos = alunosOrdenados();
+    const cards = alunos.map(a => {
+      const p = pacoteAberto(a.id);
+      const n = p ? aulasDoPacote(p.id).length : 0;
+      const prev = p && p.previstas ? Number(p.previstas) : 0;
+      return h("div", { class: "card aluno-card", onclick: () => { view = { name: "aluno", id: a.id }; render(); scrollTo(0, 0); } },
+        h("div", { style: "display:flex;align-items:center;gap:12px" },
+          h("div", { class: "avatar", style: `background:${corDe(a.id)}`, text: iniciais(a.nome) }),
+          h("div", {}, h("div", { class: "nome", text: a.nome }),
+            (a.serie || a.materia) ? h("div", { style: "color:var(--muted);font-size:14px;font-weight:700", text: [a.serie, a.materia].filter(Boolean).join(" · ") }) : null)),
+        p ? h("div", { class: "pac", text: `${p.nome} · ${n}${prev ? "/" + prev : ""} aula${n === 1 ? "" : "s"}` })
+          : h("div", { class: "pac", text: "Sem pacote aberto" }),
+        p && prev ? h("div", { class: "bar" }, h("i", { style: `width:${Math.min(100, n / prev * 100)}%` })) : null
+      );
+    });
+    cards.push(h("div", { class: "card add-card", onclick: novoAluno }, "+ Novo aluno"));
+    return [
+      h("p", { class: "sub", text: alunos.length ? "Toque no aluno para registrar a aula de hoje." : "Comece cadastrando seus alunos." }),
+      h("div", { class: "grid" }, cards)
+    ];
+  }
+
+  function renderAluno(aid) {
+    const a = S.alunos.get(aid);
+    const p = pacoteAberto(aid);
+    const out = [];
+    out.push(h("div", { class: "aluno-head" },
+      h("button", { class: "icon-btn", "aria-label": "Voltar", text: "←", onclick: () => { view = { name: "alunos" }; render(); } }),
+      h("div", { class: "avatar", style: `background:${corDe(aid)}`, text: iniciais(a.nome) }),
+      h("h2", { text: a.nome }),
+      h("button", { class: "btn-soft", text: "📝 Relatório do mês", title: "Relatório mensal para os pais", onclick: () => { view = { name: "relAluno", id: aid }; render(); scrollTo(0, 0); } }),
+      h("button", { class: "btn-soft", text: "📅 Agendar", title: "Criar aula no Google Agenda", onclick: () => agendarNaAgenda(aid, false) }),
+      h("button", { class: "icon-btn", title: "Editar cadastro", "aria-label": "Editar cadastro do aluno", text: "✏️", onclick: () => renomearAluno(aid) }),
+      h("button", { class: "icon-btn", title: "Apagar aluno", "aria-label": "Apagar aluno", text: "🗑️", onclick: () => apagarAluno(aid) })
+    ));
+    {
+      const resp = a.responsavelId ? S.responsaveis.get(a.responsavelId) : null;
+      const info = [a.serie, a.escola, a.materia].filter(Boolean).join(" · ");
+      out.push(h("div", { class: "card", style: "padding:14px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center" },
+        h("span", { style: "font-weight:700", text: info || "Sem série/escola/matéria" }),
+        h("span", { style: "color:var(--muted)", text: resp ? `Responsável: ${resp.nome}${resp.telefone ? " · " + resp.telefone : ""}` : "Sem responsável cadastrado" }),
+        h("button", { class: "btn-plain", text: resp ? "Ver responsável" : "Completar cadastro", onclick: () => resp ? (view = { name: "responsaveis" }, render()) : renomearAluno(aid) })));
+    }
+
+    if (!p) {
+      out.push(h("div", { class: "card pac-box" },
+        h("div", { class: "empty" }, h("p", { text: "Nenhum pacote em andamento." }),
+          h("button", { class: "btn", text: "Iniciar novo pacote", onclick: () => novoPacote(aid) }))));
+    } else {
+      const aulas = aulasDoPacote(p.id);
+      const prev = p.previstas ? Number(p.previstas) : 0;
+      const box = h("div", { class: "card pac-box" });
+      box.append(h("div", { class: "pac-top" },
+        h("h3", { text: p.nome }),
+        h("span", { class: "pill", text: "Em andamento" }),
+        h("span", { style: "color:var(--muted);font-weight:700", text: `${aulas.length}${prev ? " de " + prev : ""} aula${aulas.length === 1 ? "" : "s"}` })
+      ));
+      if (prev) box.append(h("div", { class: "bar", style: "margin-bottom:18px" }, h("i", { style: `width:${Math.min(100, aulas.length / prev * 100)}%` })));
+      box.append(h("button", { class: "btn big-sign", onclick: () => abrirAssinatura(aid, p.id) }, "✍️ Registrar aula (assinatura)"));
+      const lista = h("div", { class: "aulas" });
+      if (!aulas.length) lista.append(h("div", { class: "empty", text: "Ainda não há aulas neste pacote." }));
+      aulas.forEach((au, i) => {
+        lista.append(h("div", { class: "aula" },
+          h("div", { class: "n", text: i + 1 }),
+          h("div", { class: "d" }, fmtData(au.data), h("small", { text: diaSemana(au.data) + (au.hora ? " · " + au.hora : "") })),
+          h("div", { class: "c", text: au.conteudo || "—" }),
+          h("canvas", { "data-sig": au.id, width: 440, height: 132 }),
+          h("button", { class: "icon-btn", title: "Apagar", "aria-label": "Apagar aula", text: "🗑️", onclick: () => apagarAula(au) })
+        ));
+      });
+      box.append(lista);
+      if (prev && aulas.length >= prev) box.append(h("div", { class: "notice", style: "margin-top:16px", text: "Pacote completo! Encerre para gerar o PDF final." }));
+      box.append(h("div", { class: "actions" },
+        h("button", { class: "btn-soft", text: "📄 Gerar PDF parcial", disabled: !aulas.length, onclick: () => gerarPDF(p.id) }),
+        h("button", { class: "btn-ghost", text: "Encerrar pacote e gerar PDF", disabled: !aulas.length, onclick: () => encerrarPacote(p.id) }),
+        h("button", { class: "btn-plain", text: "Editar pacote", onclick: () => editarPacote(p.id) })
+      ));
+      out.push(box);
+    }
+
+    const fechados = pacotesDoAluno(aid).filter(x => x.status === "fechado");
+    if (fechados.length) {
+      out.push(h("h4", { class: "sec", text: "Pacotes encerrados" }));
+      out.push(h("div", { class: "hist" }, fechados.map(fp => {
+        const n = aulasDoPacote(fp.id).length;
+        return h("div", { class: "card row" },
+          h("div", { class: "t" }, h("b", { text: fp.nome }), h("span", { text: `${n} aula${n === 1 ? "" : "s"} · encerrado em ${fp.fechadoEm ? fmtTs(fp.fechadoEm).slice(0, 10) : "—"}` })),
+          h("span", { class: "pill closed", text: "Encerrado" }),
+          h("button", { class: "btn-soft", text: "📄 PDF", onclick: () => gerarPDF(fp.id) }),
+          h("button", { class: "btn-plain", text: "Reabrir", onclick: () => reabrirPacote(fp.id, aid) })
+        );
+      })));
+    }
+    return out;
+  }
+
+  // ---------- assinaturas (codificação compacta: "x,y,p x,y,p|...") ----------
+  const SW = 1000, SH = 340;
+  const encodeSig = (strokes) => strokes.map(s => s.map(p => `${p[0]},${p[1]},${p[2]}`).join(" ")).join("|");
+  const decodeSig = (str) => (str || "").split("|").filter(Boolean).map(s => s.split(" ").map(t => t.split(",").map(Number)));
+  const widthFor = (p) => 2.6 + p * 0.55;
+
+  function drawStrokes(ctx, strokes, color = "#1e293b") {
+    ctx.strokeStyle = color; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const s of strokes) {
+      if (s.length === 1) {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(s[0][0], s[0][1], widthFor(s[0][2]) / 2, 0, Math.PI * 2); ctx.fill(); continue;
+      }
+      for (let i = 1; i < s.length; i++) {
+        const a = s[i - 1], b = s[i];
+        ctx.lineWidth = widthFor((a[2] + b[2]) / 2);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      }
+    }
+  }
+  function sigBounds(strokes) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of strokes) for (const p of s) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    return { x0, y0, x1, y1 };
+  }
+  // desenha a assinatura enquadrada (aproveitando o espaço) num canvas
+  function drawFitted(canvas, strokes, bg) {
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height); } else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!strokes.length) return;
+    const b = sigBounds(strokes), padd = 14;
+    const w = Math.max(b.x1 - b.x0, 40) + padd * 2, hh = Math.max(b.y1 - b.y0, 30) + padd * 2;
+    const sc = Math.min(canvas.width / w, canvas.height / hh);
+    const ox = (canvas.width - w * sc) / 2, oy = (canvas.height - hh * sc) / 2;
+    ctx.setTransform(sc, 0, 0, sc, ox + (padd - b.x0) * sc, oy + (padd - b.y0) * sc);
+    drawStrokes(ctx, strokes);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  async function getSig(aulaId) {
+    if (sigCache.has(aulaId)) return sigCache.get(aulaId);
+    const snap = await col("assinaturas").doc(aulaId).get();
+    const strokes = snap.exists ? decodeSig(snap.data().s) : [];
+    sigCache.set(aulaId, strokes);
+    return strokes;
+  }
+  function drawMiniSigs() {
+    document.querySelectorAll("canvas[data-sig]").forEach(async (c) => {
+      const id = c.getAttribute("data-sig");
+      try { const s = await getSig(id); if (c.isConnected) drawFitted(c, s); } catch (e) { /* ignora */ }
+    });
+  }
+
+  // ---------- tela de assinatura ----------
+  const canvas = $("#padCanvas");
+  const pctx = canvas.getContext("2d");
+  let strokes = [], cur = null, penSeen = false, signCtx = null, activeId = null;
+
+  function sizePad() {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+    redrawPad();
+  }
+  function redrawPad() {
+    pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, canvas.width, canvas.height);
+    pctx.setTransform(canvas.width / SW, 0, 0, canvas.height / SH, 0, 0);
+    drawStrokes(pctx, strokes);
+    $("#padHint").style.opacity = strokes.length ? 0 : 1;
+    $("#sgOk").disabled = !strokes.length;
+  }
+  function ptFrom(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.round((e.clientX - r.left) / r.width * SW), y = Math.round((e.clientY - r.top) / r.height * SH);
+    const pr = e.pointerType === "pen" ? (e.pressure || 0.5) : 0.5;
+    return [Math.max(0, Math.min(SW, x)), Math.max(0, Math.min(SH, y)), Math.round(pr * 10)];
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "pen") penSeen = true;
+    if (penSeen && e.pointerType === "touch") return; // ignora a mão apoiada quando a S Pen está em uso
+    if (activeId !== null) return;
+    activeId = e.pointerId; canvas.setPointerCapture(e.pointerId);
+    cur = [ptFrom(e)]; strokes.push(cur); redrawPad(); e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== activeId || !cur) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    pctx.setTransform(canvas.width / SW, 0, 0, canvas.height / SH, 0, 0);
+    pctx.strokeStyle = "#1e293b"; pctx.lineCap = "round"; pctx.lineJoin = "round";
+    for (const ev of (evs.length ? evs : [e])) {
+      const p = ptFrom(ev), last = cur[cur.length - 1];
+      if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 2) continue;
+      cur.push(p);
+      pctx.lineWidth = widthFor((last[2] + p[2]) / 2);
+      pctx.beginPath(); pctx.moveTo(last[0], last[1]); pctx.lineTo(p[0], p[1]); pctx.stroke();
+    }
+    e.preventDefault();
+  });
+  const endStroke = (e) => { if (e.pointerId !== activeId) return; activeId = null; cur = null; redrawPad(); };
+  canvas.addEventListener("pointerup", endStroke);
+  canvas.addEventListener("pointercancel", endStroke);
+  window.addEventListener("resize", () => { if ($("#sign").classList.contains("on")) sizePad(); });
+
+  function atualizaDeclaracao() {
+    if (!signCtx) return;
+    const d = $("#sgData").value;
+    $("#declara").textContent = d ? `Declaro que tive aula em ${fmtData(d)} (${diaSemana(d)}).` : "";
+  }
+  $("#sgData").addEventListener("input", atualizaDeclaracao);
+
+  function abrirAssinatura(aid, pid, ext) {
+    signCtx = { aid, pid, ext: ext || null };
+    const nome = S.alunos.get(aid) ? S.alunos.get(aid).nome : "";
+    $("#sgNome").textContent = nome; $("#padUnder").textContent = nome;
+    $("#sgData").value = (ext && ext.data) || hojeISO(); $("#sgCont").value = "";
+    strokes = []; cur = null; activeId = null;
+    $("#sign").classList.add("on");
+    atualizaDeclaracao();
+    requestAnimationFrame(sizePad);
+  }
+  function fecharAssinatura() { $("#sign").classList.remove("on"); signCtx = null; strokes = []; }
+  $("#sgCancel").onclick = fecharAssinatura;
+  $("#sgClear").onclick = () => { strokes = []; redrawPad(); };
+  $("#sgOk").onclick = async () => {
+    if (!signCtx || !strokes.length) return;
+    const data = $("#sgData").value;
+    if (!data) { toast("Escolha a data da aula."); return; }
+    const btn = $("#sgOk"); btn.disabled = true; btn.textContent = "Salvando…";
+    try {
+      const ref = col("aulas").doc();
+      const sig = strokes.filter(s => s.length);
+      await col("assinaturas").doc(ref.id).set({ s: encodeSig(sig) });
+      sigCache.set(ref.id, sig);
+      const ext = signCtx.ext;
+      const doc = { alunoId: signCtx.aid, pacoteId: signCtx.pid, data, hora: (ext && ext.data === data && ext.hora) ? ext.hora : (data === hojeISO() ? agoraHM() : ""), conteudo: $("#sgCont").value.trim().slice(0, 120), criadoEm: Date.now() };
+      if (ext && ext.eventId && ext.data === data) { doc.eventId = ext.eventId; doc.tipo = ext.tipo; }
+      await ref.set(doc);
+      if (doc.eventId && S.faltas.has(doc.eventId)) { try { await col("faltas").doc(doc.eventId).delete(); } catch {} }
+      fecharAssinatura();
+      toast("Presença registrada ✓");
+    } catch (e) {
+      toast(e && e.code === "quota_exceeded" ? "Espaço de armazenamento cheio. Apague pacotes antigos." : "Não consegui salvar. Tente de novo.");
+    } finally { btn.textContent = "Confirmar presença ✓"; btn.disabled = !strokes.length; }
+  };
+
+  // ---------- ações ----------
+  // ---------- cadastro: aluno e responsável ----------
+  const SERIES = ["", "1º ano EF", "2º ano EF", "3º ano EF", "4º ano EF", "5º ano EF", "6º ano EF", "7º ano EF", "8º ano EF", "9º ano EF",
+    "1ª série EM", "2ª série EM", "3ª série EM", "Pré-vestibular", "Ensino superior", "Adulto", "Outro"];
+  const soDigitos = (s) => String(s || "").replace(/\D/g, "");
+  const fmtCPF = (s) => { const d = soDigitos(s); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : String(s || "").trim(); };
+  const fmtTel = (s) => { const d = soDigitos(s); return d.length === 11 ? d.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3") : d.length === 10 ? d.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3") : String(s || "").trim(); };
+  function cpfValido(s) {
+    const d = soDigitos(s);
+    if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+    const dv = (n) => { let t = 0; for (let i = 0; i < n; i++) t += Number(d[i]) * (n + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+    return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+  }
+  const emailValido = (s) => !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+  const responsaveisOrdenados = () => [...S.responsaveis.entries()].map(([id, r]) => ({ id, ...r })).sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
+  const filhosDe = (rid) => alunosOrdenados().filter(a => a.responsavelId === rid);
+
+  // formulário do responsável; devolve o id salvo (ou null)
+  async function formResponsavel(rid, sugestao) {
+    const r0 = rid ? (S.responsaveis.get(rid) || {}) : {};
+    let vals = { nome: r0.nome || sugestao || "", cpf: r0.cpf || "", email: r0.email || "", telefone: r0.telefone || "", obs: r0.obs || "" };
+    for (;;) {
+      const r = await modal({
+        title: rid ? "Editar responsável" : "Novo responsável",
+        text: "Quem paga as aulas. Esses dados vão para a planilha do Asaas.",
+        fields: [
+          { name: "nome", label: "Nome completo", value: vals.nome, maxlength: 120 },
+          { name: "cpf", label: "CPF", value: vals.cpf, placeholder: "000.000.000-00", maxlength: 20 },
+          { name: "email", label: "E-mail", type: "email", value: vals.email, maxlength: 120 },
+          { name: "telefone", label: "Celular (com DDD)", type: "tel", value: vals.telefone, placeholder: "(12) 99999-9999", maxlength: 20 },
+          { name: "obs", label: "Observações (opcional)", value: vals.obs, maxlength: 200 }
+        ], ok: "Salvar"
+      });
+      if (!r) return null;
+      vals = r;
+      if (!r.nome) { toast("Preencha o nome do responsável."); continue; }
+      if (r.cpf && !cpfValido(r.cpf)) { toast("Esse CPF não confere. Verifique os números.", 4500); continue; }
+      if (!emailValido(r.email)) { toast("Esse e-mail parece incompleto.", 4500); continue; }
+      const dados = { nome: r.nome, cpf: r.cpf ? fmtCPF(r.cpf) : "", email: r.email.toLowerCase(), telefone: fmtTel(r.telefone), obs: r.obs };
+      try {
+        const ref = rid ? col("responsaveis").doc(rid) : col("responsaveis").doc();
+        if (rid) await ref.update(dados); else await ref.set({ ...dados, criadoEm: Date.now() });
+        toast("Responsável salvo ✓");
+        return ref.id;
+      } catch { toast("Não consegui salvar o responsável."); return null; }
+    }
+  }
+  async function apagarResponsavel(rid) {
+    const r0 = S.responsaveis.get(rid); if (!r0) return;
+    const filhos = filhosDe(rid);
+    const ok = await modal({ title: `Apagar ${r0.nome}?`, text: filhos.length ? `Os alunos ${filhos.map(f => f.nome).join(", ")} ficarão sem responsável (eles não são apagados).` : "Isso não pode ser desfeito.", ok: "Apagar", danger: true });
+    if (!ok) return;
+    try {
+      for (const f of filhos) await col("alunos").doc(f.id).update({ responsavelId: null });
+      await col("responsaveis").doc(rid).delete();
+      toast("Responsável apagado.");
+    } catch { toast("Não consegui apagar."); }
+  }
+
+  // formulário do aluno (novo ou edição); devolve o id
+  async function formAluno(aid) {
+    const a0 = aid ? (S.alunos.get(aid) || {}) : {};
+    const NOVO = "__novo__";
+    const opResp = [{ v: "", t: "— sem responsável por enquanto —" }, { v: NOVO, t: "＋ Cadastrar novo responsável" },
+      ...responsaveisOrdenados().map(r => ({ v: r.id, t: r.nome + (r.cpf ? " · " + r.cpf : "") }))];
+    const series = SERIES.includes(a0.serie || "") ? SERIES : [...SERIES, a0.serie];
+    const r = await modal({
+      title: aid ? "Editar aluno" : "Novo aluno",
+      fields: [
+        { name: "nome", label: "Nome do aluno", value: a0.nome || "", placeholder: "Ex.: Ana Souza", maxlength: 120 },
+        { name: "serie", label: "Série", type: "select", value: a0.serie || "", options: series.map(s => ({ v: s, t: s || "— escolha —" })) },
+        { name: "escola", label: "Escola (opcional)", value: a0.escola || "", maxlength: 120 },
+        { name: "materia", label: "Matéria(s)", value: a0.materia || "", placeholder: "Ex.: Matemática, Física", maxlength: 120 },
+        { name: "resp", label: "Responsável (quem paga)", type: "select", value: a0.responsavelId || (aid ? "" : (S.responsaveis.size ? "" : NOVO)), options: opResp }
+      ], ok: aid ? "Salvar" : "Adicionar"
+    });
+    if (!r || !r.nome) return null;
+    let responsavelId = r.resp || null;
+    if (responsavelId === NOVO) {
+      responsavelId = await formResponsavel(null);
+      if (!responsavelId) toast("Aluno salvo sem responsável. Dá para completar depois.", 4500);
+    }
+    const dados = { nome: r.nome, serie: r.serie, escola: r.escola, materia: r.materia, responsavelId: responsavelId || null };
+    try {
+      if (aid) { await col("alunos").doc(aid).update(dados); return aid; }
+      const ref = col("alunos").doc();
+      await ref.set({ ...dados, criadoEm: Date.now() });
+      return ref.id;
+    } catch { toast("Não consegui salvar o aluno."); return null; }
+  }
+  async function novoAluno() {
+    const id = await formAluno(null);
+    if (!id) return;
+    view = { name: "aluno", id }; render();
+    await agendarNaAgenda(id, true);
+    novoPacote(id);
+  }
+
+  function renderResponsaveis() {
+    const lista = responsaveisOrdenados();
+    const semResp = alunosOrdenados().filter(a => !a.responsavelId || !S.responsaveis.has(a.responsavelId));
+    const out = [h("div", { class: "wk-bar" },
+      h("h2", { text: "Responsáveis" }),
+      h("button", { class: "btn", text: "＋ Novo responsável", onclick: () => formResponsavel(null) }),
+      h("button", { class: "btn-soft", text: "⬇️ Planilha para o Asaas", disabled: !lista.length, onclick: planilhaAsaas })
+    )];
+    out.push(h("p", { class: "sub", text: "Quem paga as aulas. Um responsável pode ter vários filhos. A planilha sai pronta para importar os clientes no Asaas." }));
+    if (!lista.length) out.push(h("div", { class: "card" }, h("div", { class: "empty", text: "Nenhum responsável ainda. Cadastre aqui ou ao criar um aluno." })));
+    const box = h("div", { class: "hist" });
+    for (const r of lista) {
+      const filhos = filhosDe(r.id);
+      const falta = [!r.cpf && "CPF", !r.email && "e-mail", !r.telefone && "celular"].filter(Boolean);
+      box.append(h("div", { class: "card row" },
+        h("div", { class: "t" },
+          h("b", { text: r.nome }),
+          h("span", { text: [r.cpf, r.email, r.telefone].filter(Boolean).join(" · ") || "Sem dados de contato" }),
+          h("span", { style: "display:block", text: filhos.length ? "Filhos: " + filhos.map(f => f.nome + (f.serie ? ` (${f.serie})` : "")).join(", ") : "Nenhum aluno ligado" }),
+          falta.length ? h("span", { style: "display:block;color:#b54708;font-weight:700", text: "Falta: " + falta.join(", ") }) : null),
+        h("button", { class: "icon-btn", title: "Editar", "aria-label": "Editar responsável", text: "✏️", onclick: () => formResponsavel(r.id) }),
+        h("button", { class: "icon-btn", title: "Apagar", "aria-label": "Apagar responsável", text: "🗑️", onclick: () => apagarResponsavel(r.id) })
+      ));
+    }
+    out.push(box);
+    if (semResp.length) {
+      out.push(h("h4", { class: "sec", text: "Alunos sem responsável" }));
+      out.push(h("div", { class: "hist" }, semResp.map(a => h("div", { class: "card row" },
+        h("div", { class: "t" }, h("b", { text: a.nome }), h("span", { text: a.serie || "" })),
+        h("button", { class: "btn-soft", text: "Completar cadastro", onclick: () => formAluno(a.id) })))));
+    }
+    out.push(h("h4", { class: "sec", text: "Backup" }));
+    out.push(h("div", { class: "card", style: "padding:16px 18px" },
+      h("p", { class: "sub", style: "margin:0 0 12px", text: "Baixe uma cópia de tudo (alunos, responsáveis, aulas e assinaturas) de vez em quando e guarde no Drive ou no computador." }),
+      h("div", { class: "actions", style: "justify-content:flex-start;margin:0" },
+        h("button", { class: "btn-soft", text: "💾 Exportar tudo", onclick: exportarTudo }),
+        h("button", { class: "btn-plain", text: "Restaurar backup…", onclick: importarBackup }))));
+    return out;
+  }
+
+  // CSV com ponto e vírgula (abre certo no Excel em português)
+  const csvCel = (v) => { const s = String(v == null ? "" : v); return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  async function planilhaAsaas() {
+    const lin = [["Nome", "CPF ou CNPJ", "Email", "Celular", "Referência externa", "Observações"].join(";")];
+    for (const r of responsaveisOrdenados()) {
+      const filhos = filhosDe(r.id).map(f => f.nome + (f.serie ? ` (${f.serie})` : "")).join(", ");
+      lin.push([r.nome, soDigitos(r.cpf), r.email, soDigitos(r.telefone), r.id, [filhos && "Aluno(s): " + filhos, r.obs].filter(Boolean).join(" | ")].map(csvCel).join(";"));
+    }
+    try { await downloads.save({ filename: `Clientes Asaas ${hojeISO()}.csv`, data: "\uFEFF" + lin.join("\r\n") }); toast("Planilha salva ✓"); }
+    catch { toast("Não consegui salvar a planilha."); }
+  }
+
+  const COLECOES = ["alunos", "responsaveis", "pacotes", "aulas", "assinaturas", "faltas", "relatorios"];
+  async function exportarTudo() {
+    toast("Juntando os dados…", 10000);
+    try {
+      const dados = { app: "presenca-aulas", versao: 1, exportadoEm: new Date().toISOString(), config: S.config, colecoes: {} };
+      for (const n of COLECOES) {
+        const snap = await col(n).get();
+        dados.colecoes[n] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+      }
+      await downloads.save({ filename: `Backup Presença ${hojeISO()}.json`, data: JSON.stringify(dados) });
+      toast("Backup salvo ✓ Guarde o arquivo em lugar seguro.", 5000);
+    } catch { toast("Não consegui gerar o backup. Verifique a internet.", 5000); }
+  }
+  function importarBackup() {
+    const inp = h("input", { type: "file", accept: ".json,application/json" });
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      let dados;
+      try { dados = JSON.parse(await f.text()); } catch { toast("Esse arquivo não é um backup válido."); return; }
+      if (!dados || dados.app !== "presenca-aulas" || !dados.colecoes) { toast("Esse arquivo não é um backup do Presença das Aulas."); return; }
+      const total = COLECOES.reduce((t, n) => t + Object.keys(dados.colecoes[n] || {}).length, 0);
+      const ok = await modal({ title: "Restaurar backup?", text: `Backup de ${dados.exportadoEm ? fmtTs(Date.parse(dados.exportadoEm)) : "data desconhecida"} com ${total} registros. O que estiver no backup volta como estava; o que foi criado depois continua.`, ok: "Restaurar" });
+      if (!ok) return;
+      toast("Restaurando…", 20000);
+      try {
+        let batch = db.batch(), n = 0;
+        const flush = async () => { if (n) { await batch.commit(); batch = db.batch(); n = 0; } };
+        for (const c of COLECOES) for (const [id, d] of Object.entries(dados.colecoes[c] || {})) {
+          batch.set(col(c).doc(id), d); if (++n >= 400) await flush();
+        }
+        await flush();
+        if (dados.config && typeof dados.config === "object") await base.set(dados.config, { merge: true });
+        sigCache.clear();
+        toast("Backup restaurado ✓", 4000);
+      } catch { toast("A restauração parou no meio. Tente de novo.", 6000); }
+    };
+    inp.click();
+  }
+
+  // cria o horário do aluno no Google Agenda
+  const RRDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+  async function agendarNaAgenda(aid, doCadastro) {
+    const a = S.alunos.get(aid);
+    if (!a) return;
+    if (!(await agendaPronta())) return;
+    const r = await modal({
+      title: doCadastro ? "Colocar na agenda?" : "Agendar aula na agenda",
+      text: `Cria a aula de ${a.nome} no Google Agenda. Use o dia da primeira aula — o dia da semana vem dele.`,
+      fields: [
+        { name: "data", label: "Data da (primeira) aula", type: "date", value: hojeISO() },
+        { name: "hora", label: "Horário", type: "time", value: "14:00", step: 300 },
+        { name: "dur", label: "Duração", type: "select", value: "60", options: [{ v: "45", t: "45 min" }, { v: "60", t: "1 hora" }, { v: "90", t: "1h30" }, { v: "120", t: "2 horas" }] },
+        { name: "repete", label: "Repetir toda semana (aula fixa)", type: "checkbox", value: true }
+      ],
+      ok: "Criar na agenda", cancel: doCadastro ? "Agora não" : "Cancelar"
+    });
+    if (!r || !r.data || !r.hora) return;
+    let calId;
+    try {
+      const cals = await agendasEscolhidas();
+      const alvo = cals.find(c => norm(c.nome) === "aulas") || cals[0];
+      if (!alvo) { toast("Escolha a agenda de aulas em ⚙️ Configurações.", 5000); return; }
+      calId = alvo.id;
+    } catch (e) { toast(erroCal(e).d, 6000); return; }
+    const [y, m, d] = r.data.split("-").map(Number), [hh, mm] = r.hora.split(":").map(Number);
+    const ini = new Date(y, m - 1, d, hh, mm), fim = new Date(ini.getTime() + Number(r.dur) * 60000);
+    const fmt = (x) => `${isoLocal(x)}T${hmLocal(x)}:00`;
+    const input = { calendarId: calId, summary: a.nome, startTime: fmt(ini), endTime: fmt(fim), useDefaultReminders: true, notificationLevel: "NONE" };
+    if (r.repete) input.recurrenceData = [`RRULE:FREQ=WEEKLY;BYDAY=${RRDAY[ini.getDay()]}`];
+    toast("Criando na agenda…", 8000);
+    try {
+      await mcp.callTool(CAL, "create_event", input, { cache: false });
+      try { await mcp.invalidate(CAL); } catch {}
+      cal.key = null; month.key = null;
+      toast(r.repete ? `Aula fixa criada: ${[0, 6].includes(ini.getDay()) ? "todo" : "toda"} ${DIAS[ini.getDay()]} às ${r.hora} ✓` : `Aula criada em ${fmtData(r.data)} às ${r.hora} ✓`, 4500);
+      render();
+    } catch (e) {
+      const c = e && e.code;
+      if (c === "server_unavailable" || c === "upstream_error") toast("Não tive resposta do Google. Confira a agenda antes de tentar de novo, para não duplicar.", 7000);
+      else toast(erroCal(e).d, 7000);
+    }
+  }
+  async function renomearAluno(aid) { if (S.alunos.has(aid)) await formAluno(aid); }
+  async function apagarAluno(aid) {
+    const a = S.alunos.get(aid);
+    const pacs = pacotesDoAluno(aid);
+    const aulas = [...S.aulas.entries()].filter(([, au]) => au.alunoId === aid).map(([id]) => id);
+    const r = await modal({
+      title: `Apagar ${a.nome}?`,
+      text: `Serão apagados ${pacs.length} pacote${pacs.length === 1 ? "" : "s"}, ${aulas.length} aula${aulas.length === 1 ? "" : "s"} e todas as assinaturas. Isso não pode ser desfeito — se precisar dos PDFs, gere antes de apagar.`,
+      fields: [{ name: "confirma", label: "Digite o nome do aluno para confirmar", placeholder: a.nome, maxlength: 120 }],
+      ok: "Apagar aluno", danger: true
+    });
+    if (!r) return;
+    const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
+    if (norm(r.confirma) !== norm(a.nome)) { toast("O nome não confere. Nada foi apagado."); return; }
+    toast("Apagando…", 10000);
+    try {
+      for (const id of aulas) {
+        await col("assinaturas").doc(id).delete();
+        await col("aulas").doc(id).delete();
+        sigCache.delete(id);
+      }
+      for (const p of pacs) await col("pacotes").doc(p.id).delete();
+      await col("alunos").doc(aid).delete();
+      view = { name: "alunos" }; render();
+      toast(`${a.nome} foi apagado.`);
+    } catch {
+      toast("Não consegui apagar tudo. Tente de novo — o que faltou será apagado.", 6000);
+    }
+  }
+  async function novoPacote(aid) {
+    const d = new Date();
+    const r = await modal({
+      title: "Novo pacote de aulas", text: "O número de aulas é opcional — serve para mostrar o progresso.",
+      fields: [
+        { name: "nome", label: "Nome do pacote", value: `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}` },
+        { name: "previstas", label: "Quantidade de aulas do pacote (opcional)", type: "number", min: 1, placeholder: "Ex.: 8" }
+      ], ok: "Iniciar pacote"
+    });
+    if (!r) return;
+    try {
+      await col("pacotes").doc().set({ alunoId: aid, nome: r.nome || `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: Number(r.previstas) || 0, status: "aberto", criadoEm: Date.now() });
+    } catch { toast("Não consegui criar o pacote."); }
+  }
+  async function editarPacote(pid) {
+    const p = S.pacotes.get(pid);
+    const r = await modal({ title: "Editar pacote", fields: [
+      { name: "nome", label: "Nome do pacote", value: p.nome },
+      { name: "previstas", label: "Quantidade de aulas (opcional)", type: "number", min: 1, value: p.previstas || "" }
+    ]});
+    if (!r) return;
+    try { await col("pacotes").doc(pid).update({ nome: r.nome || p.nome, previstas: Number(r.previstas) || 0 }); } catch { toast("Não consegui salvar."); }
+  }
+  async function apagarAula(au) {
+    const r = await modal({ title: "Apagar esta aula?", text: `Aula de ${fmtData(au.data)} e a assinatura serão removidas. Isso não pode ser desfeito.`, ok: "Apagar", danger: true });
+    if (!r) return;
+    try { await col("aulas").doc(au.id).delete(); await col("assinaturas").doc(au.id).delete(); sigCache.delete(au.id); toast("Aula apagada."); }
+    catch { toast("Não consegui apagar."); }
+  }
+  async function encerrarPacote(pid) {
+    const p = S.pacotes.get(pid);
+    const n = aulasDoPacote(pid).length;
+    const r = await modal({ title: "Encerrar pacote?", text: `“${p.nome}” será encerrado com ${n} aula${n === 1 ? "" : "s"} e o PDF será gerado. Você pode reabrir depois, se precisar.`, ok: "Encerrar e gerar PDF" });
+    if (!r) return;
+    try { await col("pacotes").doc(pid).update({ status: "fechado", fechadoEm: Date.now() }); }
+    catch { toast("Não consegui encerrar."); return; }
+    await gerarPDF(pid);
+    const again = await modal({ title: "Começar o próximo pacote?", text: "Assim a próxima aula já entra no pacote novo.", ok: "Iniciar novo pacote", cancel: "Agora não" });
+    if (again) novoPacote(p.alunoId);
+  }
+  async function reabrirPacote(pid, aid) {
+    if (pacoteAberto(aid)) { toast("Encerre o pacote atual antes de reabrir outro."); return; }
+    try { await col("pacotes").doc(pid).update({ status: "aberto", fechadoEm: null }); } catch { toast("Não consegui reabrir."); }
+  }
+  $("#cfgBtn").onclick = async () => {
+    if (!base) return;
+    const box = $("#modalBox"); box.replaceChildren();
+    box.append(h("h3", { text: "Configurações" }));
+    box.append(h("label", { for: "cfgProf", text: "Seu nome (aparece no PDF)" }));
+    const inp = h("input", { id: "cfgProf", autocomplete: "off" }); inp.value = S.config.professor || ""; box.append(inp);
+    box.append(h("label", { text: "Agendas do Google com aulas" }));
+    const calBox = h("div", {}, h("p", { style: "margin:0", text: "Carregando agendas…" }));
+    box.append(calBox);
+    box.append(h("label", { text: "Conta" }),
+      h("div", { style: "display:flex;align-items:center;gap:12px;flex-wrap:wrap" },
+        h("span", { style: "flex:1;color:var(--muted)", text: (user && user.email) || "" }),
+        h("button", { class: "btn-plain", text: "Sair", onclick: () => FB.sair() })));
+    const checks = [];
+    const close = () => $("#modal").classList.remove("on");
+    box.append(h("div", { class: "actions" },
+      h("button", { class: "btn-plain", text: "Cancelar", onclick: close }),
+      h("button", { class: "btn", text: "Salvar", onclick: async () => {
+        const novo = { ...S.config, professor: inp.value.trim().slice(0, 80) };
+        if (checks.length) novo.calendarios = checks.filter(c => c.el.checked).map(c => ({ id: c.id, nome: c.nome }));
+        close();
+        try { await base.set(novo); toast("Salvo."); } catch { toast("Não consegui salvar."); }
+      }})));
+    $("#modal").classList.add("on");
+    if (!FB.temToken()) {
+      calBox.replaceChildren(h("p", { style: "margin:0 0 8px", text: "O acesso à agenda expirou." }),
+        h("button", { class: "btn-soft", text: "🔄 Reconectar agenda", onclick: async () => { if (await reconectarAgenda()) { close(); $("#cfgBtn").click(); } } }));
+      return;
+    }
+    try {
+      const atuais = new Set((await agendasEscolhidas()).map(c => c.id));
+      if (!calList) { const p = await callCal("list_calendars", {}); calList = p.calendars || p.items || []; }
+      calBox.replaceChildren(...calList.filter(c => !String(c.id).includes("#holiday")).map(c => {
+        const el = h("input", { type: "checkbox" }); el.checked = atuais.has(c.id);
+        checks.push({ el, id: c.id, nome: c.summary || c.id });
+        return h("label", { class: "chk" }, el, c.summary || c.id);
+      }));
+    } catch (e) { calBox.replaceChildren(h("p", { style: "margin:0", text: erroCal(e).d })); }
+  };
+
+  // ---------- PDF ----------
+  function sigPNG(strokes) {
+    const c = document.createElement("canvas"); c.width = 720; c.height = 240;
+    drawFitted(c, strokes, "#ffffff");
+    return c.toDataURL("image/png");
+  }
+  const safeName = (s) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
+
+  async function gerarPDF(pid) {
+    if (!window.jspdf) { toast("Biblioteca de PDF não carregou. Verifique a internet."); return; }
+    const p = S.pacotes.get(pid), aluno = S.alunos.get(p.alunoId);
+    const aulas = aulasDoPacote(pid);
+    if (!aulas.length) { toast("Não há aulas neste pacote."); return; }
+    toast("Gerando PDF…", 8000);
+    let sigs;
+    try { sigs = await Promise.all(aulas.map(a => getSig(a.id))); }
+    catch { toast("Não consegui carregar as assinaturas."); return; }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const W = 210, H = 297, M = 15;
+    const teal = [15, 118, 110];
+
+    // Cabeçalho
+    doc.setFillColor(...teal); doc.rect(0, 0, W, 4, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(30, 41, 55);
+    doc.text("Controle de Presença — Aulas Particulares", M, 18);
+    doc.setFontSize(10.5); doc.setFont("helvetica", "normal"); doc.setTextColor(80, 90, 100);
+    const info = [];
+    if (S.config.professor) info.push(["Professor", S.config.professor]);
+    info.push(["Aluno", aluno.nome]);
+    info.push(["Pacote", p.nome]);
+    info.push(["Período", `${fmtData(aulas[0].data)} a ${fmtData(aulas[aulas.length - 1].data)}`]);
+    info.push(["Aulas realizadas", `${aulas.length}${p.previstas ? " de " + p.previstas + " previstas" : ""}`]);
+    info.push(["Situação", p.status === "fechado" ? `Encerrado em ${fmtTs(p.fechadoEm || Date.now()).slice(0, 10)}` : "Em andamento (relatório parcial)"]);
+    let y = 27;
+    for (const [k, v] of info) {
+      doc.setFont("helvetica", "bold"); doc.setTextColor(30, 41, 55); doc.text(k + ":", M, y);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(60, 70, 80); doc.text(String(v), M + 34, y);
+      y += 6;
+    }
+    y += 4;
+
+    // Tabela
+    const cols = [
+      { t: "Nº", w: 11 }, { t: "Data", w: 24 }, { t: "Dia", w: 22 }, { t: "Conteúdo", w: 63 }, { t: "Assinatura do aluno", w: 60 }
+    ];
+    const rowH = 22;
+    const header = () => {
+      doc.setFillColor(230, 244, 241); doc.rect(M, y, W - 2 * M, 9, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...teal);
+      let x = M; for (const c of cols) { doc.text(c.t, x + 2.5, y + 6); x += c.w; }
+      y += 9;
+    };
+    header();
+    aulas.forEach((a, i) => {
+      if (y + rowH > H - 40) { doc.addPage(); doc.setFillColor(...teal); doc.rect(0, 0, W, 4, "F"); y = 14; header(); }
+      if (i % 2 === 1) { doc.setFillColor(250, 248, 244); doc.rect(M, y, W - 2 * M, rowH, "F"); }
+      doc.setDrawColor(225, 220, 210); doc.line(M, y + rowH, W - M, y + rowH);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...teal);
+      let x = M; const mid = y + rowH / 2 + 1.5;
+      doc.text(String(i + 1), x + 3, mid); x += cols[0].w;
+      doc.setFont("helvetica", "normal"); doc.setTextColor(30, 41, 55); doc.setFontSize(10.5);
+      doc.text(fmtData(a.data), x + 2.5, mid - (a.hora ? 2 : 0));
+      if (a.hora) { doc.setFontSize(8.5); doc.setTextColor(120, 128, 138); doc.text(a.hora, x + 2.5, mid + 3); }
+      x += cols[1].w;
+      doc.setFontSize(10.5); doc.setTextColor(30, 41, 55);
+      doc.text(diaSemana(a.data), x + 2.5, mid); x += cols[2].w;
+      doc.setFontSize(9.5); doc.setTextColor(70, 80, 90);
+      const lines = doc.splitTextToSize(a.conteudo || "—", cols[3].w - 5).slice(0, 3);
+      doc.text(lines, x + 2.5, mid - (lines.length - 1) * 1.9); x += cols[3].w;
+      if (sigs[i].length) doc.addImage(sigPNG(sigs[i]), "PNG", x + 2, y + 1.5, cols[4].w - 4, rowH - 3);
+      y += rowH;
+    });
+
+    // Rodapé com declaração e assinatura do professor
+    if (y + 34 > H - 15) { doc.addPage(); y = 20; }
+    y += 10;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(90, 100, 110);
+    doc.text(doc.splitTextToSize("As assinaturas acima foram coletadas digitalmente pelo próprio aluno ao final de cada aula, confirmando a realização da aula na data indicada.", W - 2 * M), M, y);
+    y += 20;
+    doc.setDrawColor(120, 128, 138); doc.line(W - M - 75, y, W - M, y);
+    doc.setFontSize(9.5); doc.text(S.config.professor ? S.config.professor + " — professor" : "Professor", W - M - 37.5, y + 5, { align: "center" });
+
+    const total = doc.getNumberOfPages();
+    for (let i = 1; i <= total; i++) {
+      doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(150, 155, 160);
+      doc.text(`Gerado em ${fmtTs(Date.now())}`, M, H - 8);
+      doc.text(`Página ${i} de ${total}`, W - M, H - 8, { align: "right" });
+    }
+
+    const blob = doc.output("blob");
+    const filename = safeName(`Presença - ${aluno.nome} - ${p.nome}.pdf`);
+    if (!downloads) { toast("Este modo de visualização não permite salvar arquivos. Abra a página no navegador (Chrome) do tablet.", 6000); return; }
+    try {
+      await downloads.save({ filename, data: blob });
+      toast("PDF salvo ✓");
+    } catch (e) {
+      const c = e && e.code;
+      if (c === "declined") toast("Download cancelado.");
+      else if (c === "rate_limited") toast("Aguarde um instante e tente de novo.");
+      else if (c === "host_unavailable") toast("O app não consegue salvar arquivos aqui. Abra a página no navegador (Chrome) para baixar o PDF.", 7000);
+      else toast("Não consegui salvar o PDF aqui. Tente pelo navegador.", 6000);
+    }
+  }
+
+  init();
+})();
+// instala o app no tablet e deixa abrir sem internet
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>

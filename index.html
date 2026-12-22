@@ -246,7 +246,8 @@ window.FB = (() => {
   const auth = firebase.auth();
   const db = firebase.firestore();
   try { db.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) {}
-  db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); // funciona sem internet e sincroniza depois
+  let guardaNoAparelho = true; // false quando o navegador não deixa guardar os dados para usar sem internet
+  db.enablePersistence({ synchronizeTabs: true }).catch(() => { guardaNoAparelho = false; }); // funciona sem internet e sincroniza depois
 
   const erro = (code, msg) => { const e = new Error(msg || code); e.code = code; return e; };
   const msgLogin = (e) => {
@@ -371,7 +372,7 @@ window.FB = (() => {
     }
   };
 
-  return { erro: null, ready, db, auth, calendar, downloads, reconectar, sair, cancelou, msgLogin, temToken: () => !!token() };
+  return { erro: null, ready, db, auth, calendar, downloads, reconectar, sair, cancelou, msgLogin, temToken: () => !!token(), guardaNoAparelho: () => guardaNoAparelho };
 })();
 </script>
 
@@ -465,6 +466,29 @@ window.FB = (() => {
   const sigCache = new Map();
 
   const col = (n) => base.collection(n);
+  /* O Firestore guarda a gravação no aparelho na hora, mas a promessa dele só termina quando o servidor confirma —
+     sem internet, nunca. Aqui esperamos pouco e seguimos: devolve true se o servidor confirmou, false se ficou na fila.
+     Se o servidor recusar depois, avisa. */
+  function gravar(promessa) {
+    return new Promise((ok, falha) => {
+      let seguiu = false;
+      const t = setTimeout(() => { seguiu = true; ok(false); }, navigator.onLine ? 2500 : 400);
+      promessa.then(() => { clearTimeout(t); ok(true); }, (e) => {
+        clearTimeout(t);
+        if (seguiu) toast("O servidor recusou uma gravação feita há pouco. Confira os dados e tente de novo.", 8000); else falha(e);
+      });
+    });
+  }
+  const avisoFila = (confirmou) => confirmou ? "" : FB.guardaNoAparelho() ? " Vai para a nuvem quando a internet voltar." : " Não feche o app até a internet voltar.";
+  // apaga vários documentos em lotes (o limite do Firestore é 500 por lote)
+  async function apagarVarios(refs) {
+    let tudo = true;
+    for (let i = 0; i < refs.length; i += 400) {
+      const lote = db.batch(); refs.slice(i, i + 400).forEach(r => lote.delete(r));
+      tudo = (await gravar(lote.commit())) && tudo;
+    }
+    return tudo;
+  }
   const alunosOrdenados = () => [...S.alunos.entries()].map(([id, a]) => ({ id, ...a })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const pacotesDoAluno = (aid) => [...S.pacotes.entries()].map(([id, p]) => ({ id, ...p })).filter(p => p.alunoId === aid).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
   const pacoteAberto = (aid) => pacotesDoAluno(aid).find(p => p.status === "aberto");
@@ -756,24 +780,24 @@ window.FB = (() => {
       if (r === "aluno") { view = { name: "aluno", id: aid || st.aula.alunoId }; render(); scrollTo(0, 0); }
       else if (r === "apagar") apagarAula(st.aula);
       else if (r === "falta" || r === "desmarcada") {
-        await col("faltas").doc(ev.id).set({ alunoId: aid || null, titulo: ev.titulo, data: ev.data, hora: ev.hora, tipo: r, criadoEm: Date.now() });
-        toast(r === "falta" ? "Falta registrada." : "Marcada como desmarcada.");
+        const c = await gravar(col("faltas").doc(ev.id).set({ alunoId: aid || null, titulo: ev.titulo, data: ev.data, hora: ev.hora, tipo: r, criadoEm: Date.now() }));
+        toast((r === "falta" ? "Falta registrada." : "Marcada como desmarcada.") + avisoFila(c));
       }
-      else if (r === "limpar") { await col("faltas").doc(ev.id).delete(); toast("Removido."); }
+      else if (r === "limpar") { const c = await gravar(col("faltas").doc(ev.id).delete()); toast("Removido." + avisoFila(c)); }
       else if (r === "assinar") {
         let alunoId = aid;
         if (!alunoId) {
           const m = await modal({ title: "Aluno novo", text: `“${ev.titulo}” ainda não está cadastrado. Confirme o nome para cadastrar.`, fields: [{ name: "nome", label: "Nome do aluno", value: ev.titulo }], ok: "Cadastrar e assinar" });
           if (!m || !m.nome) return;
           const ref = col("alunos").doc();
-          await ref.set({ nome: m.nome, criadoEm: Date.now() });
+          await gravar(ref.set({ nome: m.nome, criadoEm: Date.now() }));
           alunoId = ref.id;
         }
         let p = pacoteAberto(alunoId), pid = p && p.id;
         if (!pid) {
           const d = parseISO(ev.data);
           const ref = col("pacotes").doc();
-          await ref.set({ alunoId, nome: `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: 0, status: "aberto", criadoEm: Date.now() });
+          await gravar(ref.set({ alunoId, nome: `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: 0, status: "aberto", criadoEm: Date.now() }));
           pid = ref.id;
           toast("Pacote novo aberto automaticamente.");
         }
@@ -1234,22 +1258,25 @@ window.FB = (() => {
     if (!signCtx || !strokes.length) return;
     const data = $("#sgData").value;
     if (!data) { toast("Escolha a data da aula."); return; }
-    const btn = $("#sgOk"); btn.disabled = true; btn.textContent = "Salvando…";
+    const btn = $("#sgOk"), cancelar = $("#sgCancel"); btn.disabled = cancelar.disabled = true; btn.textContent = "Salvando…";
     try {
       const ref = col("aulas").doc();
       const sig = strokes.filter(s => s.length);
-      await col("assinaturas").doc(ref.id).set({ s: encodeSig(sig) });
-      sigCache.set(ref.id, sig);
       const ext = signCtx.ext;
       const doc = { alunoId: signCtx.aid, pacoteId: signCtx.pid, data, hora: (ext && ext.data === data && ext.hora) ? ext.hora : (data === hojeISO() ? agoraHM() : ""), conteudo: $("#sgCont").value.trim().slice(0, 120), criadoEm: Date.now() };
       if (ext && ext.eventId && ext.data === data) { doc.eventId = ext.eventId; doc.tipo = ext.tipo; }
-      await ref.set(doc);
-      if (doc.eventId && S.faltas.has(doc.eventId)) { try { await col("faltas").doc(doc.eventId).delete(); } catch {} }
+      // assinatura e aula num lote só: ou entram as duas, ou nenhuma
+      const lote = db.batch();
+      lote.set(col("assinaturas").doc(ref.id), { s: encodeSig(sig) });
+      lote.set(ref, doc);
+      if (doc.eventId && S.faltas.has(doc.eventId)) lote.delete(col("faltas").doc(doc.eventId));
+      sigCache.set(ref.id, sig);
+      const c = await gravar(lote.commit());
       fecharAssinatura();
-      toast("Presença registrada ✓");
+      toast("Presença registrada ✓" + avisoFila(c), c ? 3200 : 6000);
     } catch (e) {
       toast(e && e.code === "quota_exceeded" ? "Espaço de armazenamento cheio. Apague pacotes antigos." : "Não consegui salvar. Tente de novo.");
-    } finally { btn.textContent = "Confirmar presença ✓"; btn.disabled = !strokes.length; }
+    } finally { btn.textContent = "Confirmar presença ✓"; btn.disabled = !strokes.length; cancelar.disabled = false; }
   };
 
   // ---------- ações ----------
@@ -1293,8 +1320,8 @@ window.FB = (() => {
       const dados = { nome: r.nome, cpf: r.cpf ? fmtCPF(r.cpf) : "", email: r.email.toLowerCase(), telefone: fmtTel(r.telefone), obs: r.obs };
       try {
         const ref = rid ? col("responsaveis").doc(rid) : col("responsaveis").doc();
-        if (rid) await ref.update(dados); else await ref.set({ ...dados, criadoEm: Date.now() });
-        toast("Responsável salvo ✓");
+        const c = await gravar(rid ? ref.update(dados) : ref.set({ ...dados, criadoEm: Date.now() }));
+        toast("Responsável salvo ✓" + avisoFila(c));
         return ref.id;
       } catch { toast("Não consegui salvar o responsável."); return null; }
     }
@@ -1305,9 +1332,11 @@ window.FB = (() => {
     const ok = await modal({ title: `Apagar ${r0.nome}?`, text: filhos.length ? `Os alunos ${filhos.map(f => f.nome).join(", ")} ficarão sem responsável (eles não são apagados).` : "Isso não pode ser desfeito.", ok: "Apagar", danger: true });
     if (!ok) return;
     try {
-      for (const f of filhos) await col("alunos").doc(f.id).update({ responsavelId: null });
-      await col("responsaveis").doc(rid).delete();
-      toast("Responsável apagado.");
+      const lote = db.batch();
+      for (const f of filhos) lote.update(col("alunos").doc(f.id), { responsavelId: null });
+      lote.delete(col("responsaveis").doc(rid));
+      const c = await gravar(lote.commit());
+      toast("Responsável apagado." + avisoFila(c));
     } catch { toast("Não consegui apagar."); }
   }
 
@@ -1336,9 +1365,9 @@ window.FB = (() => {
     }
     const dados = { nome: r.nome, serie: r.serie, escola: r.escola, materia: r.materia, responsavelId: responsavelId || null };
     try {
-      if (aid) { await col("alunos").doc(aid).update(dados); return aid; }
+      if (aid) { await gravar(col("alunos").doc(aid).update(dados)); return aid; }
       const ref = col("alunos").doc();
-      await ref.set({ ...dados, criadoEm: Date.now() });
+      await gravar(ref.set({ ...dados, criadoEm: Date.now() }));
       return ref.id;
     } catch { toast("Não consegui salvar o aluno."); return null; }
   }
@@ -1500,15 +1529,12 @@ window.FB = (() => {
     if (norm(r.confirma) !== norm(a.nome)) { toast("O nome não confere. Nada foi apagado."); return; }
     toast("Apagando…", 10000);
     try {
-      for (const id of aulas) {
-        await col("assinaturas").doc(id).delete();
-        await col("aulas").doc(id).delete();
-        sigCache.delete(id);
-      }
-      for (const p of pacs) await col("pacotes").doc(p.id).delete();
-      await col("alunos").doc(aid).delete();
+      const c = await apagarVarios([
+        ...aulas.flatMap(id => [col("assinaturas").doc(id), col("aulas").doc(id)]),
+        ...pacs.map(p => col("pacotes").doc(p.id)), col("alunos").doc(aid)]);
+      aulas.forEach(id => sigCache.delete(id));
       view = { name: "alunos" }; render();
-      toast(`${a.nome} foi apagado.`);
+      toast(`${a.nome} foi apagado.` + avisoFila(c));
     } catch {
       toast("Não consegui apagar tudo. Tente de novo — o que faltou será apagado.", 6000);
     }
@@ -1524,7 +1550,7 @@ window.FB = (() => {
     });
     if (!r) return;
     try {
-      await col("pacotes").doc().set({ alunoId: aid, nome: r.nome || `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: Number(r.previstas) || 0, status: "aberto", criadoEm: Date.now() });
+      await gravar(col("pacotes").doc().set({ alunoId: aid, nome: r.nome || `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: Number(r.previstas) || 0, status: "aberto", criadoEm: Date.now() }));
     } catch { toast("Não consegui criar o pacote."); }
   }
   async function editarPacote(pid) {
@@ -1534,12 +1560,12 @@ window.FB = (() => {
       { name: "previstas", label: "Quantidade de aulas (opcional)", type: "number", min: 1, value: p.previstas || "" }
     ]});
     if (!r) return;
-    try { await col("pacotes").doc(pid).update({ nome: r.nome || p.nome, previstas: Number(r.previstas) || 0 }); } catch { toast("Não consegui salvar."); }
+    try { await gravar(col("pacotes").doc(pid).update({ nome: r.nome || p.nome, previstas: Number(r.previstas) || 0 })); } catch { toast("Não consegui salvar."); }
   }
   async function apagarAula(au) {
     const r = await modal({ title: "Apagar esta aula?", text: `Aula de ${fmtData(au.data)} e a assinatura serão removidas. Isso não pode ser desfeito.`, ok: "Apagar", danger: true });
     if (!r) return;
-    try { await col("aulas").doc(au.id).delete(); await col("assinaturas").doc(au.id).delete(); sigCache.delete(au.id); toast("Aula apagada."); }
+    try { const c = await apagarVarios([col("aulas").doc(au.id), col("assinaturas").doc(au.id)]); sigCache.delete(au.id); toast("Aula apagada." + avisoFila(c)); }
     catch { toast("Não consegui apagar."); }
   }
   async function encerrarPacote(pid) {
@@ -1547,7 +1573,7 @@ window.FB = (() => {
     const n = aulasDoPacote(pid).length;
     const r = await modal({ title: "Encerrar pacote?", text: `“${p.nome}” será encerrado com ${n} aula${n === 1 ? "" : "s"} e o PDF será gerado. Você pode reabrir depois, se precisar.`, ok: "Encerrar e gerar PDF" });
     if (!r) return;
-    try { await col("pacotes").doc(pid).update({ status: "fechado", fechadoEm: Date.now() }); }
+    try { await gravar(col("pacotes").doc(pid).update({ status: "fechado", fechadoEm: Date.now() })); }
     catch { toast("Não consegui encerrar."); return; }
     await gerarPDF(pid);
     const again = await modal({ title: "Começar o próximo pacote?", text: "Assim a próxima aula já entra no pacote novo.", ok: "Iniciar novo pacote", cancel: "Agora não" });
@@ -1555,7 +1581,7 @@ window.FB = (() => {
   }
   async function reabrirPacote(pid, aid) {
     if (pacoteAberto(aid)) { toast("Encerre o pacote atual antes de reabrir outro."); return; }
-    try { await col("pacotes").doc(pid).update({ status: "aberto", fechadoEm: null }); } catch { toast("Não consegui reabrir."); }
+    try { await gravar(col("pacotes").doc(pid).update({ status: "aberto", fechadoEm: null })); } catch { toast("Não consegui reabrir."); }
   }
   $("#cfgBtn").onclick = async () => {
     if (!base) return;
@@ -1578,7 +1604,7 @@ window.FB = (() => {
         const novo = { ...S.config, professor: inp.value.trim().slice(0, 80) };
         if (checks.length) novo.calendarios = checks.filter(c => c.el.checked).map(c => ({ id: c.id, nome: c.nome }));
         close();
-        try { await base.set(novo); toast("Salvo."); } catch { toast("Não consegui salvar."); }
+        try { const c = await gravar(base.set(novo)); toast("Salvo." + avisoFila(c)); } catch { toast("Não consegui salvar."); }
       }})));
     $("#modal").classList.add("on");
     if (!FB.temToken()) {

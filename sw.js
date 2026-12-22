@@ -2,15 +2,23 @@
    A página e os ícones: busca na rede primeiro (para pegar a versão nova) e usa a cópia guardada se estiver offline.
    Bibliotecas (Firebase, PDF, fonte): usa a cópia guardada e atualiza por trás.
    Dados (Firestore, Google Agenda, login) nunca passam por aqui: o Firebase cuida do offline deles. */
-const VERSAO = "presenca-v1";
+const APP = "presenca-"; // o endereço é dividido com outros apps: só mexer nos caches que começam assim
+const VERSAO = APP + "v2";
 const BASE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const LIBS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/jspdf\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
+// já guarda as bibliotecas na instalação, para o app abrir sem internet logo depois de atualizar
+const LIBS_BASE = [
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+  "https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js",
+  "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js",
+  "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"
+];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE).then(() => Promise.all(LIBS_BASE.map((u) => c.add(u).catch(() => {}))))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(APP) && k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const req = e.request;

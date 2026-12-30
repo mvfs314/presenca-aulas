@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#faf6ee">
+<meta name="theme-color" content="#f5f6f8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -23,7 +23,7 @@
      sombra dura, amarelo = escolhido, terracota = ação. Cada aluno tem a sua cor (--c). */
   :root{
     color-scheme:light;
-    --bg:#faf6ee; --card:#fffdf7; --card-2:#f3ede1; --ink:#161513; --muted:#6a645a; --line:#e0d8c6;
+    --bg:#f5f6f8; --card:#fff; --card-2:#eef1f5; --ink:#161513; --muted:#5f6470; --line:#e2e5ea;
     --accent:#d9532e; --accent-btn:#c74722; --yel:#ffd34e; --bd:#161513; --sh:#161513; --grid:rgba(22,21,19,.04);
     --ok:#15803d; --no:#c81e3a; --warn:#b45309; --paper:#fff; --radius:16px;
     --serif:Fraunces,Georgia,"Times New Roman",serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -50,7 +50,7 @@
   input,select,textarea.rl-txt{padding:11px 14px;min-height:50px;border:2px solid var(--bd);border-radius:10px;background:var(--card);width:100%}
   input:focus,select:focus,textarea.rl-txt:focus{outline:3px solid var(--yel);outline-offset:0}
   input[type=checkbox]{accent-color:var(--accent);min-height:0;padding:0}
-  ::placeholder{color:#837c70;opacity:1}
+  ::placeholder{color:#737987;opacity:1}
   label{display:block;font-weight:600;margin:14px 0 6px;font-size:14.5px;color:var(--muted)}
 
   header.top{position:sticky;top:10px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:calc(100% - 64px);max-width:1216px;margin:0 auto;padding:10px 16px;background:var(--card);border:2px solid var(--bd);border-radius:16px;box-shadow:5px 5px 0 var(--sh)}
@@ -76,7 +76,7 @@
   .conta .cheio{margin-left:auto;color:var(--c);font-weight:700}
   .pac{color:var(--muted);font-size:14px;margin-top:6px}
   .sem{margin-top:auto;color:var(--muted);font-size:15px}
-  .add-card{border:2px dashed #a89f8e;background:transparent;box-shadow:none;display:grid;place-items:center;color:var(--muted);font:700 13px/1.3 var(--mono);letter-spacing:.03em;text-transform:uppercase;cursor:pointer;min-height:192px;transition:background-color .2s}
+  .add-card{border:2px dashed #9aa1ad;background:transparent;box-shadow:none;display:grid;place-items:center;color:var(--muted);font:700 13px/1.3 var(--mono);letter-spacing:.03em;text-transform:uppercase;cursor:pointer;min-height:192px;transition:background-color .2s}
   .add-card:hover{border-color:var(--bd);background:var(--yel);color:var(--ink)}
   /* régua do pacote: um quadradinho por aula */
   .luzes,.bar{height:16px;margin-top:12px;border:2px solid var(--bd);border-radius:6px;background:var(--card);overflow:hidden}
@@ -109,7 +109,7 @@
   .aula .d small{display:block;color:var(--muted);font-weight:400;font-size:14px}
   .aula .c{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .aula canvas{width:220px;height:66px;background:var(--paper);border:1.5px solid var(--line);border-radius:10px}
-  .empty{color:var(--muted);text-align:center;padding:24px;border:2px dashed #c9bfab;border-radius:14px}
+  .empty{color:var(--muted);text-align:center;padding:24px;border:2px dashed #c3c9d3;border-radius:14px}
   .rl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:2px dashed var(--line)}
   .rl-row:first-child{border-top:none}
   .rl-row .rl-n{flex:1;min-width:180px;font-weight:600}
@@ -127,7 +127,7 @@
   .rl-st.nao{background:var(--no);color:#fff}
   textarea.rl-txt{min-height:180px;resize:vertical;line-height:1.55;display:block}
   h4.sec{display:flex;align-items:center;gap:12px;margin:36px 0 16px;font:700 13px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-btn)}
-  h4.sec::after{content:"";flex:1;border-top:2px dashed #d5cbb7}
+  h4.sec::after{content:"";flex:1;border-top:2px dashed #cfd4dc}
   .hist{display:flex;flex-direction:column;gap:14px}
   .hist .row{display:flex;align-items:center;gap:10px;padding:15px 20px;flex-wrap:wrap}
   .hist .row .t{flex:1;min-width:200px}
@@ -147,9 +147,9 @@
   .pad{position:relative;width:min(100%, calc((100vh - 310px) * 1000 / 340));aspect-ratio:1000/340;background:var(--paper);border:2px solid var(--bd);border-radius:16px;box-shadow:6px 6px 0 var(--sh)}
   .pad::before{content:"";position:absolute;top:-14px;left:50%;width:104px;height:26px;margin-left:-52px;background:color-mix(in srgb,var(--yel) 80%,transparent);border:1.5px solid rgba(22,21,19,.35);transform:rotate(-2deg);pointer-events:none}
   .pad canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;touch-action:none;cursor:crosshair}
-  .pad .baseline{position:absolute;left:6%;right:6%;top:72%;border-top:2px solid #a89f8e;pointer-events:none}
-  .pad .x{position:absolute;left:6%;bottom:29%;font-size:26px;line-height:1.2;color:#a89f8e;pointer-events:none}
-  .pad .hint{position:absolute;left:0;right:0;top:34%;text-align:center;color:#837c70;font:400 34px/1.3 var(--mao);pointer-events:none;transition:opacity .2s}
+  .pad .baseline{position:absolute;left:6%;right:6%;top:72%;border-top:2px solid #9aa1ad;pointer-events:none}
+  .pad .x{position:absolute;left:6%;bottom:29%;font-size:26px;line-height:1.2;color:#9aa1ad;pointer-events:none}
+  .pad .hint{position:absolute;left:0;right:0;top:34%;text-align:center;color:#737987;font:400 34px/1.3 var(--mao);pointer-events:none;transition:opacity .2s}
   .pad .under{position:absolute;left:0;right:0;top:76%;text-align:center;color:var(--muted);font-size:18px;pointer-events:none}
   .declara{text-align:center;font-size:17px;margin:22px 0 0}
   .sign-actions{display:flex;gap:14px;justify-content:space-between}
@@ -184,8 +184,8 @@
   .day h5 span:first-child::first-letter{text-transform:uppercase}
   .day h5 b{font:700 22px/1 var(--mono);letter-spacing:-.04em;color:var(--ink)}
   .day.today h5{background:var(--yel);color:var(--ink)}
-  .day .none{color:#7b7467;font:400 17px/1.3 var(--mao);text-align:center;margin-top:16px}
-  .ev{--s:#8a8274;display:block;min-height:0;width:100%;border:1.5px solid color-mix(in srgb,var(--s) 45%,var(--line));border-left:5px solid var(--s);border-radius:10px;padding:8px 9px 9px;background:color-mix(in srgb,var(--s) 7%,var(--card));box-shadow:none;text-align:left;font:400 15px/1.4 Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none}
+  .day .none{color:#6b7280;font:400 17px/1.3 var(--mao);text-align:center;margin-top:16px}
+  .ev{--s:#808794;display:block;min-height:0;width:100%;border:1.5px solid color-mix(in srgb,var(--s) 45%,var(--line));border-left:5px solid var(--s);border-radius:10px;padding:8px 9px 9px;background:color-mix(in srgb,var(--s) 7%,var(--card));box-shadow:none;text-align:left;font:400 15px/1.4 Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none}
   .ev:hover:not(:disabled){box-shadow:2px 2px 0 var(--sh);border-color:var(--bd);border-left-color:var(--s)}
   .ev .hr{font:600 12px/1.4 var(--mono);letter-spacing:-.02em;color:var(--muted)}
   .ev .nm{font-size:15.5px;font-weight:700;line-height:1.25;margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -200,7 +200,7 @@
   .legend .chip.agora{background:var(--yel);border:1.5px solid var(--bd);border-radius:7px;padding:0 8px}
   .ev.agora{background:var(--yel);border:2px solid var(--bd);box-shadow:3px 3px 0 var(--sh)}
   .ev.agora .hr,.ev.agora .tag{color:var(--ink)}
-  .ev.desmarcada{background:none;border:1.5px dashed #c9bfab}.ev.desmarcada .nm{color:var(--muted);text-decoration:line-through}
+  .ev.desmarcada{background:none;border:1.5px dashed #c3c9d3}.ev.desmarcada .nm{color:var(--muted);text-decoration:line-through}
   .legend{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;margin-top:18px;color:var(--muted);font-size:14.5px}
   .cal-msg{padding:32px;text-align:center;color:var(--muted)}
   .cal-msg b{display:block;color:var(--ink);font:900 24px/1.2 var(--serif);margin-bottom:8px}
@@ -560,6 +560,10 @@ window.FB = (() => {
   let user = null;
   let configLoaded = false;
   let view = { name: "agenda" };
+  // a Plataforma de Aulas abre direto a ficha: …/#aluno=ID
+  const lerLink = () => { const m = /^#aluno=(.+)$/.exec(location.hash); if (!m) return false; let id; try { id = decodeURIComponent(m[1]); } catch { return false; } view = { name: "aluno", id }; history.replaceState(null, "", location.pathname); return true; };
+  lerLink();
+  addEventListener("hashchange", () => { if (lerLink()) { render(); scrollTo(0, 0); } });
   let fatal = null, slow = false;
   const sigCache = new Map();
 
@@ -639,6 +643,7 @@ window.FB = (() => {
     }
     const frag = [];
     if (slow) frag.push(h("div", { class: "notice", text: "Não consegui confirmar os dados com o servidor ainda — o que aparece pode estar desatualizado. Verifique a internet." }));
+    if (view.name === "aluno" && !loaded.alunos && !S.alunos.has(view.id) && !slow) return;
     if (view.name === "aluno" && S.alunos.has(view.id)) frag.push(...renderAluno(view.id));
     else if (view.name === "relAluno" && S.alunos.has(view.id)) frag.push(...renderRelAluno(view.id));
     else if (view.name === "agenda") frag.push(...renderAgenda());
@@ -1605,13 +1610,14 @@ window.FB = (() => {
     catch { toast("Não consegui salvar a planilha."); }
   }
 
-  const COLECOES = ["alunos", "responsaveis", "pacotes", "aulas", "assinaturas", "faltas", "relatorios"];
+  const COLECOES = ["alunos", "responsaveis", "pacotes", "aulas", "assinaturas", "faltas", "relatorios", "listas"];
   async function exportarTudo() {
     toast("Juntando os dados…", 10000);
     try {
       const dados = { app: "presenca-aulas", versao: 1, exportadoEm: new Date().toISOString(), config: S.config, colecoes: {} };
       for (const n of COLECOES) {
-        const snap = await col(n).get();
+        let snap;
+        try { snap = await col(n).get(); } catch (e) { if (n === "listas" && e && e.code === "permission-denied") continue; throw e; }
         dados.colecoes[n] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
       }
       await downloads.save({ filename: `Backup Presença ${hojeISO()}.json`, data: JSON.stringify(dados) });
@@ -1694,7 +1700,7 @@ window.FB = (() => {
     const aulas = [...S.aulas.entries()].filter(([, au]) => au.alunoId === aid).map(([id]) => id);
     const r = await modal({
       title: `Apagar ${a.nome}?`,
-      text: `Serão apagados ${pacs.length} pacote${pacs.length === 1 ? "" : "s"}, ${aulas.length} aula${aulas.length === 1 ? "" : "s"} e todas as assinaturas. Isso não pode ser desfeito — se precisar dos PDFs, gere antes de apagar.`,
+      text: `Serão apagados ${pacs.length} pacote${pacs.length === 1 ? "" : "s"}, ${aulas.length} aula${aulas.length === 1 ? "" : "s"}, as listas e todas as assinaturas. Isso não pode ser desfeito — se precisar dos PDFs, gere antes de apagar.`,
       fields: [{ name: "confirma", label: "Digite o nome do aluno para confirmar", placeholder: a.nome, maxlength: 120 }],
       ok: "Apagar aluno", danger: true
     });
@@ -1703,7 +1709,9 @@ window.FB = (() => {
     if (norm(r.confirma) !== norm(a.nome)) { toast("O nome não confere. Nada foi apagado."); return; }
     toast("Apagando…", 10000);
     try {
-      const c = await apagarVarios([
+      let listas = []; // listas salvas pela Plataforma de Aulas
+      try { listas = (await col("listas").where("alunoId", "==", aid).get()).docs.map(d => d.ref); } catch {}
+      const c = await apagarVarios([...listas,
         ...aulas.flatMap(id => [col("assinaturas").doc(id), col("aulas").doc(id)]),
         ...pacs.map(p => col("pacotes").doc(p.id)), col("alunos").doc(aid)]);
       aulas.forEach(id => sigCache.delete(id));

@@ -128,6 +128,11 @@
   textarea.rl-txt{min-height:180px;resize:vertical;line-height:1.55;display:block}
   h4.sec{display:flex;align-items:center;gap:12px;margin:36px 0 16px;font:700 13px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-btn)}
   h4.sec::after{content:"";flex:1;border-top:2px dashed #cfd4dc}
+  .li-ico{width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:#e4ecff;color:#2563eb;flex:none}
+  .li-box{padding:6px 20px}
+  .li-row{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}.li-row:first-child{border-top:0}
+  .li-row span:not(.li-ico){flex:1;color:var(--muted)}.li-row small{color:var(--muted);font-size:14.5px;font-variant-numeric:tabular-nums}
+  .li-tag{display:inline-flex;align-items:center;gap:7px;margin:2px 12px 2px 0;font-weight:600}.li-tag .li-ico{width:28px;height:28px;border-radius:8px}.li-tag .ico{width:16px;height:16px}
   .hist{display:flex;flex-direction:column;gap:14px}
   .hist .row{display:flex;align-items:center;gap:10px;padding:15px 20px;flex-wrap:wrap}
   .hist .row .t{flex:1;min-width:200px}
@@ -555,13 +560,21 @@ window.FB = (() => {
 
   // ---------- state ----------
   let db = null, base = null, downloads = null, mcp = null;
-  const S = { alunos: new Map(), responsaveis: new Map(), pacotes: new Map(), aulas: new Map(), faltas: new Map(), relatorios: new Map(), config: {} };
+  const S = { alunos: new Map(), responsaveis: new Map(), pacotes: new Map(), aulas: new Map(), faltas: new Map(), relatorios: new Map(), listas: new Map(), config: {} };
   const loaded = { alunos: false, responsaveis: false, pacotes: false, aulas: false, faltas: false, relatorios: false };
   let user = null;
   let configLoaded = false;
   let view = { name: "agenda" };
   // a Plataforma de Aulas abre direto a ficha: …/#aluno=ID
-  const lerLink = () => { const m = /^#aluno=(.+)$/.exec(location.hash); if (!m) return false; let id; try { id = decodeURIComponent(m[1]); } catch { return false; } view = { name: "aluno", id }; history.replaceState(null, "", location.pathname); return true; };
+  // com &assinar=1 já abre a assinatura (ev, data e hora são os da aula da agenda)
+  let assinarPend = null;
+  const lerLink = () => {
+    const q = new URLSearchParams(location.hash.slice(1)), id = q.get("aluno"); if (!id) return false;
+    view = { name: "aluno", id };
+    const data = q.get("data") || "", hora = q.get("hora") || "";
+    assinarPend = q.get("assinar") ? { aid: id, ev: q.get("ev") || "", data: /^\d{4}-\d\d-\d\d$/.test(data) ? data : "", hora: /^\d\d:\d\d$/.test(hora) ? hora : "" } : null;
+    history.replaceState(null, "", location.pathname); return true;
+  };
   lerLink();
   addEventListener("hashchange", () => { if (lerLink()) { render(); scrollTo(0, 0); } });
   let fatal = null, slow = false;
@@ -620,6 +633,8 @@ window.FB = (() => {
       if (mudou) render();
     }, onErr);
     sub("alunos"); sub("responsaveis"); sub("pacotes"); sub("aulas"); sub("faltas"); sub("relatorios");
+    // listas salvas pela Plataforma de Aulas; se falharem, o resto do app segue normal
+    col("listas").onSnapshot((snap) => { S.listas = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }, () => {});
     base.onSnapshot((d) => {
       const novo = (d.exists && d.data()) || {};
       const mudouCal = JSON.stringify(novo.calendarios || null) !== JSON.stringify(S.config.calendarios || null);
@@ -653,6 +668,7 @@ window.FB = (() => {
     app.replaceChildren(...frag);
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (view.name === "aluno" || view.name === "relAluno" ? "alunos" : view.name)));
     drawMiniSigs();
+    if (assinarPend) assinarDoLink();
     if (view.name === "agenda") ensureWeek();
     if (view.name === "relatorio" || view.name === "relAluno") ensureMonth();
   }
@@ -1239,7 +1255,10 @@ window.FB = (() => {
     ];
   }
 
+  const listasDoAluno = (aid) => [...S.listas.values()].filter(l => l.alunoId === aid).sort((x, y) => (y.data || "").localeCompare(x.data || "") || y.n - x.n);
+  const icoLista = () => { const e = h("span", { class: "li-ico" }); rotulo(e, "📄"); return e; };
   function renderAluno(aid) {
+    const listas = listasDoAluno(aid);
     const a = S.alunos.get(aid);
     const p = pacoteAberto(aid);
     const out = [];
@@ -1281,7 +1300,10 @@ window.FB = (() => {
         lista.append(h("div", { class: "aula" },
           h("div", { class: "n", text: i + 1 }),
           h("div", { class: "d" }, fmtData(au.data), h("small", { text: diaSemana(au.data) + (au.hora ? " · " + au.hora : "") })),
-          h("div", { class: "c", text: au.conteudo || "—" }),
+          (() => {
+            const ls = listas.filter(l => l.eventId && au.eventId ? l.eventId === au.eventId : l.data === au.data);
+            return h("div", { class: "c" }, au.conteudo || (ls.length ? null : "—"), ls.map(l => h("span", { class: "li-tag" }, icoLista(), `Lista ${l.n}`)));
+          })(),
           h("canvas", { "data-sig": au.id, width: 440, height: 132 }),
           h("button", { class: "icon-btn", title: "Apagar", "aria-label": "Apagar aula", text: "🗑️", onclick: () => apagarAula(au) })
         ));
@@ -1294,6 +1316,12 @@ window.FB = (() => {
         h("button", { class: "btn-plain", text: "Editar pacote", onclick: () => editarPacote(p.id) })
       ));
       out.push(box);
+    }
+
+    if (listas.length) {
+      out.push(h("h4", { class: "sec", text: "Listas" }));
+      out.push(h("div", { class: "card li-box" }, listas.map(l => h("div", { class: "li-row" }, icoLista(), h("b", { text: `Lista ${l.n}` }),
+        h("span", { text: [l.disc, `${l.total} ${Number(l.total) === 1 ? "questão" : "questões"}`].filter(Boolean).join(" · ") }), h("small", { text: fmtData(l.data) })))));
     }
 
     const fechados = pacotesDoAluno(aid).filter(x => x.status === "fechado");
@@ -1420,6 +1448,16 @@ window.FB = (() => {
   }
   $("#sgData").addEventListener("input", atualizaDeclaracao);
 
+  // veio do botão "Assinar presença" da Plataforma: abre a assinatura; sem pacote aberto, cria o pacote antes
+  async function assinarDoLink() {
+    const l = assinarPend;
+    if (!S.alunos.has(l.aid) || !(loaded.pacotes && loaded.aulas) && !slow && navigator.onLine) return;
+    assinarPend = null;
+    if (l.ev && [...S.aulas.values()].some(a => a.eventId === l.ev || !a.eventId && a.alunoId === l.aid && a.data === l.data)) { toast("Esta aula já foi assinada ✓"); return; }
+    let p = pacoteAberto(l.aid), pid = p && p.id;
+    if (!pid) pid = await novoPacote(l.aid);
+    if (pid) abrirAssinatura(l.aid, pid, l.data ? { data: l.data, hora: l.hora, eventId: l.ev, tipo: /_\d{8}T\d{6}/.test(l.ev) ? "fixa" : "avulsa" } : null);
+  }
   function abrirAssinatura(aid, pid, ext) {
     signCtx = { aid, pid, ext: ext || null };
     const nome = S.alunos.get(aid) ? S.alunos.get(aid).nome : "";
@@ -1732,7 +1770,9 @@ window.FB = (() => {
     });
     if (!r) return;
     try {
-      await gravar(col("pacotes").doc().set({ alunoId: aid, nome: r.nome || `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: Number(r.previstas) || 0, status: "aberto", criadoEm: Date.now() }));
+      const ref = col("pacotes").doc();
+      await gravar(ref.set({ alunoId: aid, nome: r.nome || `Pacote ${MESES[d.getMonth()]}/${d.getFullYear()}`, previstas: Number(r.previstas) || 0, status: "aberto", criadoEm: Date.now() }));
+      return ref.id;
     } catch { toast("Não consegui criar o pacote."); }
   }
   async function editarPacote(pid) {

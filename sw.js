@@ -3,7 +3,7 @@
    Bibliotecas (Firebase, PDF, fonte): usa a cópia guardada e atualiza por trás.
    Dados (Firestore, Google Agenda, login) nunca passam por aqui: o Firebase cuida do offline deles. */
 const APP = "presenca-"; // o endereço é dividido com outros apps: só mexer nos caches que começam assim
-const VERSAO = APP + "v5";
+const VERSAO = APP + "v6";
 const BASE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const LIBS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/jspdf\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 // já guarda as bibliotecas na instalação, para o app abrir sem internet logo depois de atualizar

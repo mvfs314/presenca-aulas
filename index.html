@@ -133,7 +133,12 @@
   .li-ico{width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:#e4ecff;color:#2563eb;flex:none}
   .li-box{padding:6px 20px}
   .li-row{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}.li-row:first-child{border-top:0}
-  .li-row span:not(.li-ico){flex:1;color:var(--muted)}.li-row small{color:var(--muted);font-size:14.5px;font-variant-numeric:tabular-nums}
+  .li-tx{flex:1;min-width:0}.li-row small{display:block;color:var(--muted);font-size:14.5px;font-variant-numeric:tabular-nums}
+  .li-st{display:flex;gap:8px}
+  .li-st button{width:46px;padding:0;box-shadow:none;border:1.5px solid var(--line);color:var(--muted);font-size:18px}
+  .li-st button.on{border:2px solid var(--bd);box-shadow:2px 2px 0 var(--sh)}
+  .li-st .fez.on{background:var(--ok);color:#fff}.li-st .parcial.on{background:var(--yel);color:var(--bd)}.li-st .nao.on{background:var(--no);color:#fff}
+  .li-tag.fez .li-ico{background:#dcf3e4;color:#15803d}.li-tag.parcial .li-ico{background:#fff0c2;color:#92400e}.li-tag.nao .li-ico{background:#fde2e6;color:#c81e3a}
   .li-tag{display:inline-flex;align-items:center;gap:7px;margin:2px 12px 2px 0;font-weight:600}.li-tag .li-ico{width:28px;height:28px;border-radius:8px}.li-tag .ico{width:16px;height:16px}
   .hist{display:flex;flex-direction:column;gap:14px}
   .hist .row{display:flex;align-items:center;gap:10px;padding:15px 20px;flex-wrap:wrap}
@@ -1051,14 +1056,17 @@ window.FB = (() => {
     const rows = linhasDoMes().filter(r => r.aid === aid), por = (k) => rows.filter(r => r.st.k === k), qt = (rs) => rs.reduce((t, r) => t + qtdMin(r.min), 0);
     const aulas = { agendadas: qt(rows), dadas: qt(por("ok")), faltas: qt(por("falta")), desmarcadas: qt(por("desmarcada")),
       min: por("ok").reduce((t, r) => t + r.min, 0), linhas: rows.filter(r => r.st.k === "ok" || r.st.k === "falta") };
-    const vistos = new Map();
-    for (const ev of evs) for (const l of ev.listas || []) { const k = listaKey(l); if (!vistos.has(k)) vistos.set(k, { ...l, data: ev.data, auto: true }); }
+    const vistos = new Map(), ini = isoLocal(month.start), fim = isoLocal(new Date(month.start.getFullYear(), month.start.getMonth() + 1, 1));
+    // as listas salvas na ficha valem mais; a mesma lista anotada na agenda não entra de novo
+    const daFicha = listasDoAluno(aid).filter(l => l.data >= ini && l.data < fim);
+    for (const l of [...daFicha].reverse()) vistos.set(listaKey(l), { ...l, auto: true });
+    for (const ev of evs) for (const l of ev.listas || []) { const k = listaKey(l); if (!vistos.has(k) && !daFicha.some(x => x.n === l.n && x.data === ev.data)) vistos.set(k, { ...l, data: ev.data, auto: true }); }
     const r = relDoc(aid);
     for (const l of (r.extras || [])) { const k = listaKey(l); if (!vistos.has(k)) vistos.set(k, { ...l, auto: false }); }
     const listas = [...vistos.values()].filter(l => !(r.ocultas || []).includes(listaKey(l)))
       .sort((a, b) => (a.data || "9").localeCompare(b.data || "9") || a.n - b.n)
-      .map(l => ({ ...l, ...exercDe(r, l) }));
-    return { aulas, listas, texto: r.texto || "", status: Object.fromEntries(listas.map(l => [listaKey(l), situacaoDe(r, l)])) };
+      .map(l => l.id ? { ...l, ...estadoLista(aid, l) } : { ...l, ...exercDe(r, l) });
+    return { aulas, listas, texto: r.texto || "", status: Object.fromEntries(listas.map(l => [listaKey(l), l.id ? l.st : situacaoDe(r, l)])) };
   }
   // exercícios da lista: o que o professor digitou vale mais; sem isso, o total que veio com a lista
   function exercDe(r, l) {
@@ -1076,6 +1084,34 @@ window.FB = (() => {
     if (f === 0) return "nao";
     if (f != null) return !t ? null : f >= t ? "fez" : "parcial";
     return (r.status || {})[listaKey(l)] || null;
+  }
+  /* lista salva na ficha: a situação mora nela mesma, então ficha, relatório e PDFs mostram sempre o mesmo.
+     Sem marcação na lista, vale o que já tinha sido preenchido no relatório do mês dela. */
+  function estadoLista(aid, l) {
+    const total = l.total ?? null;
+    if ("situacao" in l) return { feitos: l.feitos ?? null, total, st: l.situacao || null };
+    const r = S.relatorios.get(`${aid}_${(l.data || "").slice(0, 7)}`) || {}, e = exercDe(r, l);
+    return { ...e, st: situacaoDe(r, { ...l, ...e }) };
+  }
+  function marcarLista(l, dados) {
+    S.listas.set(l.id, { ...S.listas.get(l.id), ...dados });
+    return gravar(col("listas").doc(l.id).update(dados)).catch(() => toast("Não consegui salvar a lista. Verifique a internet."));
+  }
+  async function tocarSituacao(aid, l, st) {
+    const e = estadoLista(aid, l);
+    if (e.st === st) { marcarLista(l, { situacao: null, feitos: null }); render(); return; } // tocar de novo desmarca
+    let feitos = st === "fez" ? e.total : st === "nao" ? 0 : null;
+    if (st === "parcial") {
+      const r = await modal({ title: `Lista ${l.n}: quantas fez?`, text: e.total ? `A lista tem ${e.total} ${e.total === 1 ? "questão" : "questões"}. Pode deixar em branco.` : "Pode deixar em branco.", fields: [{ name: "f", label: "Questões feitas (opcional)", type: "number", min: 0, step: 1 }] });
+      if (!r) return;
+      if (r.f !== "") { feitos = Math.max(0, Math.round(Number(r.f)) || 0); if (e.total) feitos = Math.min(feitos, e.total); st = feitos === 0 ? "nao" : e.total && feitos >= e.total ? "fez" : "parcial"; }
+    }
+    marcarLista(l, { situacao: st, feitos }); render();
+  }
+  const ST_TXT = { fez: "✓", parcial: "½", nao: "✗" };
+  function botoesSituacao(aid, l, st) {
+    return h("div", { class: "li-st", role: "group", "aria-label": `Lista ${l.n}` }, ["fez", "parcial", "nao"].map(k =>
+      h("button", { class: k + (st === k ? " on" : ""), title: ST_REL[k], "aria-label": ST_REL[k], "aria-pressed": st === k ? "true" : "false", text: ST_TXT[k], onclick: () => tocarSituacao(aid, l, k) })));
   }
   function pintarSituacao(el, st) {
     el.className = "rl-st" + (st ? " " + st : "");
@@ -1119,7 +1155,7 @@ window.FB = (() => {
     // listas
     out.push(h("h4", { class: "sec", text: "2. Listas do mês" }));
     const box = h("div", { class: "card" });
-    if (!d.listas.length) box.append(h("div", { class: "empty", text: "Nenhuma lista anotada na agenda neste mês. As listas geradas na Plataforma de Aulas aparecem aqui sozinhas." }));
+    if (!d.listas.length) box.append(h("div", { class: "empty", text: "Nenhuma lista neste mês. As listas baixadas na Plataforma de Aulas aparecem aqui sozinhas." }));
     for (const l of d.listas) {
       const k = listaKey(l), sit = h("div", { role: "img" });
       pintarSituacao(sit, d.status[k]);
@@ -1130,7 +1166,8 @@ window.FB = (() => {
         let f = ler(cF); const t = ler(cT) || null;
         if (f != null && t && f > t) { f = t; toast(`A ${listaNome(l)} tem ${t} exercícios.`); }
         cF.value = f ?? ""; cT.value = t ?? "";
-        relSalvar(aid, { exerc: { ...relDoc(aid).exerc, [k]: { f, t } } });
+        if (l.id) marcarLista(l, { feitos: f, total: t, situacao: situacaoDe({}, { feitos: f, total: t }) });
+        else relSalvar(aid, { exerc: { ...relDoc(aid).exerc, [k]: { f, t } } });
         // atualiza no lugar, sem redesenhar, para poder ir direto ao próximo campo
         const n = dadosRelatorio(aid);
         pintarSituacao(sit, n.status[k]);
@@ -1193,6 +1230,33 @@ window.FB = (() => {
     doc.setDrawColor(200, 190, 170); doc.setLineWidth(0.3); doc.setLineDashPattern([1.4, 1.2], 0); doc.line(x1, y, x2, y); doc.setLineDashPattern([], 0);
   }
 
+  // tabela de listas dos PDFs (relatório do mês e pacote); devolve onde parou
+  function pdfListas(doc, listas, y, M, W, H, novaPag, vazio) {
+    doc.setFont("times", "bold"); doc.setFontSize(16); doc.setTextColor(...TINTA); doc.text("Listas de exercícios", M, y); y += 4;
+    if (!listas.length) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA); doc.text(vazio, M, y); y += 6; }
+    else {
+      const rowH = 9;
+      pdfCaixa(doc, M, y, W - 2 * M, 8, BEGE, 1.5);
+      pdfRotulo(doc, "Lista", M + 3, y + 5.3); pdfRotulo(doc, "Entregue em", M + 76, y + 5.3); pdfRotulo(doc, "Exercícios", M + 107, y + 5.3); pdfRotulo(doc, "Situação", M + 138, y + 5.3);
+      y += 9.5;
+      const cor = { fez: [21, 128, 61], parcial: [180, 83, 9], nao: [200, 30, 58] };
+      listas.forEach((l) => {
+        if (y + rowH > H - 25) y = novaPag();
+        const st = l.st, mid = y + 6;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...TINTA);
+        const nome = doc.splitTextToSize(listaNome(l), 68);
+        doc.text(nome[0] + (nome.length > 1 ? "…" : ""), M + 3, mid);
+        doc.setTextColor(...CINZA); doc.text(l.data ? fmtData(l.data) : "—", M + 76, mid);
+        const q = l.total ? `${l.feitos ?? "—"} de ${l.total}` : l.feitos != null ? String(l.feitos) : "—";
+        doc.setFont("helvetica", q === "—" ? "normal" : "bold"); doc.setTextColor(...(q === "—" ? CINZA : TINTA)); doc.text(q, M + 107, mid);
+        if (st) { const c = cor[st]; doc.setFillColor(...c); doc.circle(M + 140, mid - 1.3, 1.6, "F"); doc.setFont("helvetica", "bold"); doc.setTextColor(...c); doc.text(ST_REL[st], M + 144, mid); }
+        else { doc.setFont("helvetica", "normal"); doc.setTextColor(...CINZA); doc.text("—", M + 138, mid); }
+        pdfTracejado(doc, M, y + rowH, W - M);
+        y += rowH;
+      });
+    }
+    return y;
+  }
   async function pdfRelatorio(aid) {
     if (!window.jspdf) { toast("Biblioteca de PDF não carregou. Verifique a internet."); return; }
     const a = S.alunos.get(aid), d = dadosRelatorio(aid), s = month.start;
@@ -1239,30 +1303,7 @@ window.FB = (() => {
       }
     }
     y += 12; if (y + 30 > H - 25) y = novaPag();
-    // listas
-    doc.setFont("times", "bold"); doc.setFontSize(16); doc.setTextColor(...TINTA); doc.text("Listas de exercícios", M, y); y += 4;
-    if (!d.listas.length) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA); doc.text("Nenhuma lista neste mês.", M, y); y += 6; }
-    else {
-      const rowH = 9;
-      pdfCaixa(doc, M, y, W - 2 * M, 8, BEGE, 1.5);
-      pdfRotulo(doc, "Lista", M + 3, y + 5.3); pdfRotulo(doc, "Entregue em", M + 76, y + 5.3); pdfRotulo(doc, "Exercícios", M + 107, y + 5.3); pdfRotulo(doc, "Situação", M + 138, y + 5.3);
-      y += 9.5;
-      const cor = { fez: [21, 128, 61], parcial: [180, 83, 9], nao: [200, 30, 58] };
-      d.listas.forEach((l) => {
-        if (y + rowH > H - 25) y = novaPag();
-        const st = d.status[listaKey(l)], mid = y + 6;
-        doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...TINTA);
-        const nome = doc.splitTextToSize(listaNome(l), 68);
-        doc.text(nome[0] + (nome.length > 1 ? "…" : ""), M + 3, mid);
-        doc.setTextColor(...CINZA); doc.text(l.data ? fmtData(l.data) : "—", M + 76, mid);
-        const q = l.total ? `${l.feitos ?? "—"} de ${l.total}` : l.feitos != null ? String(l.feitos) : "—";
-        doc.setFont("helvetica", q === "—" ? "normal" : "bold"); doc.setTextColor(...(q === "—" ? CINZA : TINTA)); doc.text(q, M + 107, mid);
-        if (st) { const c = cor[st]; doc.setFillColor(...c); doc.circle(M + 140, mid - 1.3, 1.6, "F"); doc.setFont("helvetica", "bold"); doc.setTextColor(...c); doc.text(ST_REL[st], M + 144, mid); }
-        else { doc.setFont("helvetica", "normal"); doc.setTextColor(...CINZA); doc.text("—", M + 138, mid); }
-        pdfTracejado(doc, M, y + rowH, W - M);
-        y += rowH;
-      });
-    }
+    y = pdfListas(doc, d.listas.map(l => ({ ...l, st: d.status[listaKey(l)] })), y, M, W, H, novaPag, "Nenhuma lista neste mês.");
     // texto do professor
     y += 12;
     if (d.texto.trim()) {
@@ -1311,8 +1352,17 @@ window.FB = (() => {
     ];
   }
 
-  const listasDoAluno = (aid) => [...S.listas.values()].filter(l => l.alunoId === aid).sort((x, y) => (y.data || "").localeCompare(x.data || "") || y.n - x.n);
+  const listasDoAluno = (aid) => [...S.listas.entries()].map(([id, l]) => ({ id, ...l })).filter(l => l.alunoId === aid).sort((x, y) => (y.data || "").localeCompare(x.data || "") || y.n - x.n);
   const icoLista = () => { const e = h("span", { class: "li-ico" }); rotulo(e, "📄"); return e; };
+  // de qual pacote é a lista: o da aula em que foi entregue; senão, o que estava valendo naquela data
+  function pacoteDaLista(l) {
+    const as = [...S.aulas.values()].filter(a => a.alunoId === l.alunoId);
+    const a = as.find(x => l.eventId && idsDaAula(x).includes(l.eventId)) || as.find(x => x.data === l.data);
+    if (a) return a.pacoteId;
+    const ps = pacotesDoAluno(l.alunoId).map(p => ({ id: p.id, ini: [isoLocal(new Date(p.criadoEm || 0)), ...as.filter(x => x.pacoteId === p.id).map(x => x.data)].sort()[0] })).sort((x, y) => x.ini.localeCompare(y.ini));
+    const antes = ps.filter(p => p.ini <= (l.data || "")), p = antes[antes.length - 1] || ps[0];
+    return p && p.id;
+  }
   function renderAluno(aid) {
     const listas = listasDoAluno(aid);
     const a = S.alunos.get(aid);
@@ -1359,7 +1409,7 @@ window.FB = (() => {
             h("button", { class: "dur", title: "Mudar a duração", onclick: () => mudarDuracao(au) }, `${fmtDur(durMin(au))} · ${nAulas(qtdMin(durMin(au)))}`)),
           (() => {
             const ls = listas.filter(l => l.eventId && au.eventId ? idsDaAula(au).includes(l.eventId) : l.data === au.data);
-            return h("div", { class: "c" }, au.conteudo || (ls.length ? null : "—"), ls.map(l => h("span", { class: "li-tag" }, icoLista(), `Lista ${l.n}`)));
+            return h("div", { class: "c" }, au.conteudo || (ls.length ? null : "—"), ls.map(l => (() => { const st = estadoLista(aid, l).st; return h("span", { class: "li-tag" + (st ? " " + st : ""), title: ST_REL[st] || null }, icoLista(), `Lista ${l.n}`); })()));
           })(),
           h("canvas", { "data-sig": au.id, width: 440, height: 132 }),
           h("button", { class: "icon-btn", title: "Apagar", "aria-label": "Apagar aula", text: "🗑️", onclick: () => apagarAula(au) })
@@ -1377,8 +1427,11 @@ window.FB = (() => {
 
     if (listas.length) {
       out.push(h("h4", { class: "sec", text: "Listas" }));
-      out.push(h("div", { class: "card li-box" }, listas.map(l => h("div", { class: "li-row" }, icoLista(), h("b", { text: `Lista ${l.n}` }),
-        h("span", { text: [l.disc, `${l.total} ${Number(l.total) === 1 ? "questão" : "questões"}`].filter(Boolean).join(" · ") }), h("small", { text: fmtData(l.data) })))));
+      out.push(h("div", { class: "card li-box" }, listas.map(l => {
+        const e = estadoLista(aid, l), qt = e.total == null ? "" : `${e.total} ${e.total === 1 ? "questão" : "questões"}`;
+        return h("div", { class: "li-row" }, icoLista(), h("div", { class: "li-tx" }, h("b", { text: `Lista ${l.n}` }),
+          h("small", { text: [l.disc, e.st === "parcial" && e.feitos != null && e.total ? `fez ${e.feitos} de ${e.total}` : qt, fmtData(l.data)].filter(Boolean).join(" · ") })), botoesSituacao(aid, l, e.st));
+      })));
     }
 
     const fechados = pacotesDoAluno(aid).filter(x => x.status === "fechado");
@@ -1938,6 +1991,7 @@ window.FB = (() => {
     const p = S.pacotes.get(pid), aluno = S.alunos.get(p.alunoId);
     const aulas = aulasDoPacote(pid);
     if (!aulas.length) { toast("Não há aulas neste pacote."); return; }
+    const listasPac = listasDoAluno(p.alunoId).filter(l => pacoteDaLista(l) === pid).reverse().map(l => ({ ...l, ...estadoLista(p.alunoId, l) }));
     toast("Gerando PDF…", 8000);
     let sigs;
     try { sigs = await Promise.all(aulas.map(a => getSig(a.id))); }
@@ -1993,11 +2047,18 @@ window.FB = (() => {
       doc.setFont("helvetica", "bold"); doc.text(fmtDur(durMin(a)), x + 2.5, mid - 2); doc.setFont("helvetica", "normal");
       doc.setFontSize(8.5); doc.setTextColor(...CINZA); doc.text(nAulas(qtdMin(durMin(a))), x + 2.5, mid + 3); x += cols[3].w;
       doc.setFontSize(9.5); doc.setTextColor(...TINTA);
-      const lines = doc.splitTextToSize(a.conteudo || "—", cols[4].w - 5).slice(0, 3);
+      const lsAula = listasPac.filter(l => l.eventId && a.eventId ? idsDaAula(a).includes(l.eventId) : l.data === a.data).map(l => `Lista ${l.n}`).join(", ");
+      const lines = doc.splitTextToSize([a.conteudo, lsAula].filter(Boolean).join("\n") || "—", cols[4].w - 5).slice(0, 3);
       doc.text(lines, x + 2.5, mid - (lines.length - 1) * 1.9); x += cols[4].w;
       if (sigs[i].length) doc.addImage(sigPNG(sigs[i]), "PNG", x + 2, y + 1.5, cols[5].w - 4, rowH - 3);
       y += rowH;
     });
+
+    if (listasPac.length) {
+      const novaPag = () => { doc.addPage(); pdfTopo(doc); return 20; };
+      y += 12; if (y + 30 > H - 25) y = novaPag();
+      y = pdfListas(doc, listasPac, y, M, W, H, novaPag, "");
+    }
 
     // Rodapé com declaração e assinatura do professor
     if (y + 34 > H - 15) { doc.addPage(); pdfTopo(doc); y = 20; }

@@ -811,9 +811,10 @@ window.FB = (() => {
   }
 
   /* ---------- página do aluno e dos pais ----------
-     paginas/{código}: cópia só do que os pais podem ver, aberta por um link com código sorteado.
+     paginas/{código}: cópia só do que os pais podem ver, guardada num código sorteado. Os pais entram com nome e senha (ver "link simples com senha").
      Nunca vai: sobrenome, CPF, contatos, valores, assinaturas, observações e comentário não liberado. */
-  const ENDERECO = "https://plataforma-aulas.pages.dev/aluno/#";
+  const ENDERECO = "https://plataforma-aulas.pages.dev/aluno/#"; // link antigo, sem senha: só para quem ainda não tem senha
+  const SITE = "https://pagina-do-aluno.pages.dev/";
   const primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0];
   const paginaRef = (t) => db.doc("paginas/" + t);
   // interativos mandados pela Plataforma de Aulas (botão +); os tirados ficam como null
@@ -866,6 +867,50 @@ window.FB = (() => {
       }
     }
 `;
+  /* ---------- link simples com senha ----------
+     alunos/{id}.acesso = { n: "ana", s: "482913" }. Cada aluno tem uma conta no Firebase (ana@pagina-do-aluno.pages.dev):
+     é o Firebase que confere a senha e bloqueia tentativas demais. O nome de exibição da conta guarda o código da página.
+     As chamadas são diretas (sem auth.signIn…) para não derrubar o login do professor. */
+  async function conta(acao, corpo) {
+    let r, j;
+    try { r = await comPrazo(fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${acao}?key=${CONFIG.apiKey}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })); j = await r.json(); }
+    catch { throw { code: "rede" }; }
+    if (!r.ok) throw { code: "conta", msg: String((j.error && j.error.message) || r.status) };
+    return j;
+  }
+  const emailDe = (n) => n + "@pagina-do-aluno.pages.dev";
+  const novaSenha = () => { const v = new Uint32Array(1); do crypto.getRandomValues(v); while (v[0] >= 4294000000); return String(v[0] % 1e6).padStart(6, "0"); };
+  const entrarConta = async (x) => (await conta("signInWithPassword", { email: emailDe(x.n), password: x.s, returnSecureToken: true })).idToken;
+  async function criarAcesso(nome, pagina) {
+    const base = norm(nome).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "aluno";
+    for (let i = 1; i <= 30; i++) {
+      const x = { n: i === 1 ? base : `${base}-${i}`, s: novaSenha() }; let idToken;
+      try { idToken = (await conta("signUp", { email: emailDe(x.n), password: x.s, returnSecureToken: true })).idToken; }
+      catch (e) { if (/EMAIL_EXISTS/.test(e.msg || "")) continue; throw e; }
+      try { await conta("update", { idToken, displayName: pagina, returnSecureToken: false }); }
+      catch (e) { await conta("delete", { idToken }).catch(() => {}); throw e; }
+      return x;
+    }
+    throw { code: "conta", msg: "SEM_NOME" };
+  }
+  // senha nova na mesma conta; se a conta não abrir mais com a senha guardada, cria outra
+  async function trocarAcesso(x, nome, pagina) {
+    let idToken;
+    try { idToken = await entrarConta(x); }
+    catch (e) { if (/INVALID|NOT_FOUND/.test(e.msg || "")) return criarAcesso(nome, pagina); throw e; }
+    const s = novaSenha(); await conta("update", { idToken, password: s, displayName: pagina, returnSecureToken: false });
+    return { n: x.n, s };
+  }
+  // sem a página, a conta não mostra nada; apagar só libera o nome
+  const apagarAcesso = async (x) => { if (x) try { await conta("delete", { idToken: await entrarConta(x) }); } catch {} };
+  async function falhaAcesso(e) {
+    const m = (e && e.msg) || "";
+    if (/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED/.test(m)) {
+      if (await sheet("Falta ligar a senha no Firebase", "É uma vez só. 1) Em “Método de login”, adicione o provedor E-mail/senha, ligue só a primeira chave e salve. 2) Em “Configurações”, Domínios autorizados, adicione pagina-do-aluno.pages.dev. Até lá, vale o link antigo.", [{ k: "abrir", label: "🔗 Abrir o Firebase", cls: "btn" }]) === "abrir")
+        window.open("https://console.firebase.google.com/project/presenca-aulas/authentication/providers", "_blank", "noopener");
+    } else if (/TOO_MANY/.test(m)) toast("O Firebase pediu para esperar um pouco. Tente de novo em alguns minutos.", 6000);
+    else falhaPagina(e);
+  }
   async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { await modal({ title: "Copie o texto", fields: [{ name: "t", label: "Toque e segure para copiar", value: txt }], ok: "Pronto" }); } }
   async function falhaPagina(e) {
     if (!e || e.code !== "permission-denied") { toast("Não consegui falar com a nuvem. Verifique a internet e tente de novo.", 6000); return; }
@@ -878,37 +923,45 @@ window.FB = (() => {
     const a = S.alunos.get(aid), nome = primeiroNome(a.nome);
     if (!a.pagina) {
       if (!navigator.onLine || !listasOk || !Object.values(loaded).every(Boolean)) { toast("Para criar a página é preciso internet. Tente de novo em instantes.", 5000); return; }
-      if (!(await modal({ title: `Criar a página de ${nome}?`, text: "Quem tiver o link vê as aulas, as faltas, as listas, os interativos, o pacote e os comentários que você liberar. Não aparecem sobrenome, CPF, telefone, valores nem assinaturas.", ok: "Criar página" }))) return;
+      if (!(await modal({ title: `Criar a página de ${nome}?`, text: "Quem tiver o link e a senha vê as aulas, as faltas, as listas, os interativos, o pacote e os comentários que você liberar. Não aparecem sobrenome, CPF, telefone, valores nem assinaturas.", ok: "Criar página" }))) return;
       const t = novoCodigo(), d = dadosPagina(aid);
       try { await comPrazo(publicar(t, d)); pub.por(t, marca(d)); await gravar(col("alunos").doc(aid).update({ pagina: t })); a.pagina = t; toast("Página criada ✓"); }
       catch (e) { falhaPagina(e); return; }
     }
-    const link = ENDERECO + a.pagina, resp = a.responsavelId ? S.responsaveis.get(a.responsavelId) : null;
-    const r = await sheet(`Página de ${nome}`, "Atualiza sozinha a cada aula, falta ou lista.", [
-      { k: "zap", label: resp && resp.telefone ? `💬 Enviar para ${primeiroNome(resp.nome)}` : "💬 Enviar no WhatsApp", cls: "btn" }, { k: "ver", label: "👁 Ver a página" }, { k: "copiar", label: "📄 Copiar o link" },
-      { k: "trocar", label: "🔄 Trocar o link" }, { k: "tirar", label: "🗑️ Tirar do ar" }]);
+    if (!a.acesso && navigator.onLine) {
+      try { const x = await criarAcesso(nome, a.pagina); await comPrazo(col("alunos").doc(aid).update({ acesso: x })); a.acesso = x; }
+      catch (e) { await falhaAcesso(e); }
+    }
+    const x = a.acesso, link = x ? SITE + x.n : ENDERECO + a.pagina, resp = a.responsavelId ? S.responsaveis.get(a.responsavelId) : null;
+    const r = await sheet(`Página de ${nome}`, x ? `${link.replace("https://", "")} · senha ${x.s}` : "Ainda com o link antigo, sem senha.", [
+      { k: "zap", label: resp && resp.telefone ? `💬 Enviar para ${primeiroNome(resp.nome)}` : "💬 Enviar no WhatsApp", cls: "btn" }, { k: "ver", label: "👁 Ver a página" }, { k: "copiar", label: x ? "📄 Copiar o link e a senha" : "📄 Copiar o link" },
+      { k: "trocar", label: x ? "🔄 Trocar a senha" : "🔄 Trocar o link" }, { k: "tirar", label: "🗑️ Tirar do ar" }]);
     if (r === "zap") {
       let f = soDigitos(resp && resp.telefone); if (f.length === 10 || f.length === 11) f = "55" + f; if (f.length < 12) f = "";
-      const msg = `Olá${resp ? ", " + primeiroNome(resp.nome) : ""}! Esta é a página de ${nome}, com as aulas, as listas e o acompanhamento de cada mês. Ela se atualiza sozinha.\n\n${link}`;
+      const msg = `Olá${resp ? ", " + primeiroNome(resp.nome) : ""}! Esta é a página de ${nome}, com as aulas, as listas e o acompanhamento de cada mês. Ela se atualiza sozinha.\n\n${link}${x ? `\nSenha: ${x.s}` : ""}`;
       window.open(`https://wa.me/${f}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
     }
     if (r === "ver") window.open(link, "_blank", "noopener");
-    if (r === "copiar") copiar(link, "Link copiado ✓");
+    if (r === "copiar") copiar(x ? `${link}\nSenha: ${x.s}` : link, x ? "Link e senha copiados ✓" : "Link copiado ✓");
     if (r === "trocar" || r === "tirar") {
       const tirar = r === "tirar";
-      if (!(await modal({ title: tirar ? "Tirar a página do ar?" : "Trocar o link?", text: tirar ? "O link para de funcionar. Os dados da ficha continuam aqui." : "O link antigo para de funcionar e você envia o novo.", ok: tirar ? "Tirar do ar" : "Trocar", danger: tirar }))) return;
+      if (!(await modal({ title: tirar ? "Tirar a página do ar?" : x ? "Trocar a senha?" : "Trocar o link?", text: tirar ? "O link para de funcionar. Os dados da ficha continuam aqui." : x ? "A senha atual e o link antigo (sem senha) param de funcionar, e os aparelhos que já entraram vão pedir a senha nova." : "O link antigo para de funcionar e você envia o novo.", ok: tirar ? "Tirar do ar" : "Trocar", danger: tirar }))) return;
       if (!navigator.onLine) { toast("Isso precisa de internet."); return; }
       try {
-        const velho = a.pagina, pdfs = (await comPrazo(paginaRef(velho).collection("pdfs").get())).docs; let novo = null;
+        const velho = a.pagina, pdfs = (await comPrazo(paginaRef(velho).collection("pdfs").get())).docs; let novo = null, xn = null;
         if (!tirar) {
           novo = novoCodigo(); const atual = (await comPrazo(paginaRef(velho).get())).data() || {}, d = dadosPagina(aid);
           await comPrazo(paginaRef(novo).set({ ...atual, ...d, em: Date.now() }));
           for (const p of pdfs) await comPrazo(paginaRef(novo).collection("pdfs").doc(p.id).set(p.data()));
           pub.por(novo, marca(d));
         }
-        await comPrazo(col("alunos").doc(aid).update({ pagina: novo })); a.pagina = novo;
-        await comPrazo(apagarPagina(velho, pdfs));
-        toast(tirar ? "Página fora do ar ✓" : "Link trocado ✓"); if (novo) abrirPagina(aid);
+        if (x && novo) {
+          try { xn = await trocarAcesso(x, nome, novo); }
+          catch (e) { await apagarPagina(novo, pdfs.map(p => ({ ref: paginaRef(novo).collection("pdfs").doc(p.id) }))).catch(() => {}); falhaAcesso(e); return; }
+        }
+        await comPrazo(col("alunos").doc(aid).update({ pagina: novo, acesso: xn })); a.pagina = novo; a.acesso = xn;
+        await comPrazo(apagarPagina(velho, pdfs)); if (tirar) apagarAcesso(x);
+        toast(tirar ? "Página fora do ar ✓" : x ? "Senha trocada ✓" : "Link trocado ✓"); if (novo) abrirPagina(aid);
       } catch (e) { falhaPagina(e); }
     }
   }
@@ -2016,7 +2069,7 @@ window.FB = (() => {
     if (norm(r.confirma) !== norm(a.nome)) { toast("O nome não confere. Nada foi apagado."); return; }
     toast("Apagando…", 10000);
     if (a.pagina) { // a página pública sai primeiro: sem isso, ficaria no ar sem dono
-      try { await apagarPagina(a.pagina); } catch { toast("Não consegui tirar a página dos pais do ar, então nada foi apagado. Verifique a internet e tente de novo.", 7000); return; }
+      try { await apagarPagina(a.pagina); await apagarAcesso(a.acesso); } catch { toast("Não consegui tirar a página dos pais do ar, então nada foi apagado. Verifique a internet e tente de novo.", 7000); return; }
     }
     try {
       let listas = []; // listas salvas pela Plataforma de Aulas

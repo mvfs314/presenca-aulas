@@ -84,6 +84,7 @@
   .luzes i{flex:1}
   .luzes i+i{border-left:1.5px solid var(--bd)}
   .luzes i.on,.bar>i{background:var(--c)}
+  .luzes i.meia{background:linear-gradient(90deg,var(--c) 50%,transparent 50%)}
   .bar>i{display:block;height:100%}
   .pill{display:inline-block;font:700 11.5px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;padding:7px 11px;border-radius:99px;border:2px solid var(--bd);box-shadow:2px 2px 0 var(--sh);background:var(--yel);color:var(--ink)}
   .pill.closed{background:var(--card-2);color:var(--muted);box-shadow:none;border-color:var(--line)}
@@ -107,6 +108,7 @@
   .aula .n{font:700 22px/1 var(--mono);color:var(--c,var(--accent));text-align:center}
   .aula .d{font-weight:700;font-variant-numeric:tabular-nums}
   .aula .d small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+  .aula .dur{min-height:32px;margin-top:5px;padding:0 10px;box-shadow:none;border:1.5px solid var(--line);border-radius:8px;font:600 13.5px/1 Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none}
   .aula .c{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .aula canvas{width:220px;height:66px;background:var(--paper);border:1.5px solid var(--line);border-radius:10px}
   .empty{color:var(--muted);text-align:center;padding:24px;border:2px dashed #c3c9d3;border-radius:14px}
@@ -144,8 +146,8 @@
   #sign.on{display:flex;animation:surge .2s ease} /* sem deslocar: a caneta precisa cair no lugar certo */
   @keyframes surge{from{opacity:0}}
   @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-  .sign-meta{display:grid;grid-template-columns:1fr 220px 1.4fr;gap:14px;align-items:end}
-  .sign-meta label{margin-top:0}.sign-meta input{height:52px}
+  .sign-meta{display:grid;grid-template-columns:1fr 190px 190px 1.3fr;gap:14px;align-items:end}
+  .sign-meta label{margin-top:0}.sign-meta input,.sign-meta select{height:52px}
   .sign-title{font:900 31px/1.1 var(--serif);letter-spacing:-.02em;margin:0}
   .sign-title small{display:block;font:700 12px/1.3 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--accent-btn);margin-bottom:6px}
   .pad-wrap{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -270,6 +272,7 @@
   <div class="sign-meta">
     <p class="sign-title"><small>Confirmação de presença</small><span id="sgNome"></span></p>
     <div><label for="sgData">Data da aula</label><input type="date" id="sgData"></div>
+    <div><label for="sgDur">Duração</label><select id="sgDur"></select></div>
     <div><label for="sgCont">Conteúdo (opcional)</label><input id="sgCont" placeholder="Ex.: Funções do 2º grau" autocomplete="off"></div>
   </div>
   <div class="pad-wrap">
@@ -511,7 +514,7 @@ window.FB = (() => {
   // progresso do pacote: um quadradinho por aula (barra contínua quando são muitas)
   function progresso(n, prev) {
     if (prev > 24) return h("div", { class: "bar" }, h("i", { style: `width:${Math.min(100, n / prev * 100)}%` }));
-    return h("div", { class: "luzes" }, Array.from({ length: prev }, (_, i) => h("i", { class: i < n ? (i === Math.min(n, prev) - 1 ? "on ult" : "on") : "" })));
+    return h("div", { class: "luzes" }, Array.from({ length: prev }, (_, i) => h("i", { class: i < n ? (i + 1 > n ? "meia" : i === Math.min(n, prev) - 1 ? "on ult" : "on") : "" })));
   }
 
   let toastT;
@@ -572,7 +575,7 @@ window.FB = (() => {
     const q = new URLSearchParams(location.hash.slice(1)), id = q.get("aluno"); if (!id) return false;
     view = { name: "aluno", id };
     const data = q.get("data") || "", hora = q.get("hora") || "";
-    assinarPend = q.get("assinar") ? { aid: id, ev: q.get("ev") || "", data: /^\d{4}-\d\d-\d\d$/.test(data) ? data : "", hora: /^\d\d:\d\d$/.test(hora) ? hora : "" } : null;
+    assinarPend = q.get("assinar") ? { aid: id, ev: (q.get("ev") || "").split(",").filter(Boolean), min: (q.get("min") || "").split(",").map(Number), data: /^\d{4}-\d\d-\d\d$/.test(data) ? data : "", hora: /^\d\d:\d\d$/.test(hora) ? hora : "" } : null;
     history.replaceState(null, "", location.pathname); return true;
   };
   lerLink();
@@ -609,6 +612,17 @@ window.FB = (() => {
   const pacoteAberto = (aid) => pacotesDoAluno(aid).find(p => p.status === "aberto");
   const aulasDoPacote = (pid) => [...S.aulas.entries()].map(([id, a]) => ({ id, ...a })).filter(a => a.pacoteId === pid)
     .sort((a, b) => (a.data + (a.hora || "")).localeCompare(b.data + (b.hora || "")));
+
+  /* duração: 1 hora = 1 aula, 1h30 = 1,5, 2h = 2. Registro antigo, sem duração, vale 1 hora. */
+  const durMin = (a) => Number(a.duracao) || 60;
+  const qtdMin = (min) => Math.max(1, Math.round(min / 30) / 2);
+  const somaMin = (as) => as.reduce((t, a) => t + durMin(a), 0);
+  const somaQtd = (as) => as.reduce((t, a) => t + qtdMin(durMin(a)), 0);
+  const fmtQtd = (n) => String(n).replace(".", ",");
+  const nAulas = (n) => `${fmtQtd(n)} aula${n >= 2 || n === 0 ? "s" : ""}`;
+  const fmtDur = (min) => { const hh = Math.floor(min / 60), m = min % 60; return hh ? `${hh}h${m ? pad2(m) : ""}` : `${m}min`; };
+  const opcoesDur = (atual) => [...new Set([60, 90, 120, 150, 180, atual])].sort((x, y) => x - y).map(m => ({ v: String(m), t: `${fmtDur(m)} (${nAulas(qtdMin(m))})` }));
+  const idsDaAula = (a) => a.eventIds || (a.eventId ? [a.eventId] : []);
 
   async function init() {
     if (FB.erro) { fatal = FB.erro; render(); return; }
@@ -797,11 +811,22 @@ window.FB = (() => {
     return porPrimeiro.length === 1 ? porPrimeiro[0].id : null;
   }
   function aulaDoEvento(ev) {
-    for (const [id, a] of S.aulas) if (a.eventId === ev.id) return { id, ...a };
+    for (const [id, a] of S.aulas) if (idsDaAula(a).includes(ev.id)) return { id, ...a };
     const aid = alunoDoEvento(ev);
     if (!aid) return null;
     for (const [id, a] of S.aulas) if (!a.eventId && a.alunoId === aid && a.data === ev.data) return { id, ...a };
     return null;
+  }
+  const durEvento = (ev) => Math.round((ev.fim - ev.inicio) / 6e4);
+  // aulas coladas do mesmo aluno (14h–15h e 15h–16h) valem como uma só: uma assinatura para todas
+  function blocoDoEvento(ev, aid) {
+    const L = cal.events.filter(e => e.data === ev.data && (e.id === ev.id || (aid && alunoDoEvento(e) === aid && !aulaDoEvento(e) && !S.faltas.has(e.id)))).sort((a, b) => a.inicio - b.inicio);
+    const cola = (a, b) => Math.abs(b.inicio - a.fim) <= 6e5;
+    let i = L.findIndex(e => e.id === ev.id), f = i;
+    if (i < 0) return [ev];
+    while (i > 0 && cola(L[i - 1], L[i])) i--;
+    while (f < L.length - 1 && cola(L[f], L[f + 1])) f++;
+    return L.slice(i, f + 1);
   }
   function statusOf(ev) {
     const aula = aulaDoEvento(ev);
@@ -866,7 +891,7 @@ window.FB = (() => {
     const evs = cal.events.filter(e => porDia.has(e.data));
     const c = (k) => evs.filter(e => statusOf(e).k === k).length;
     out.push(h("div", { class: "legend" },
-      h("span", { text: `${evs.length} aula${evs.length === 1 ? "" : "s"} na semana` }),
+      h("span", { text: `${nAulas(evs.reduce((t, e) => t + qtdMin(durEvento(e)), 0))} na semana` }),
       h("span", { style: "color:var(--ok)", text: `${c("ok")} assinada${c("ok") === 1 ? "" : "s"}` }),
       c("pendente") ? h("span", { style: "color:var(--warn);font-weight:600", text: `${c("pendente")} sem assinatura` }) : null,
       c("falta") ? h("span", { style: "color:var(--no)", text: `${c("falta")} falta${c("falta") === 1 ? "" : "s"}` }) : null,
@@ -925,7 +950,8 @@ window.FB = (() => {
           pid = ref.id;
           toast("Pacote novo aberto automaticamente.");
         }
-        abrirAssinatura(alunoId, pid, { data: ev.data, hora: ev.hora, eventId: ev.id, tipo: ev.tipo });
+        const bl = blocoDoEvento(ev, alunoId);
+        registrarAula(alunoId, pid, { data: ev.data, hora: bl[0].hora, evs: bl.map(e => ({ id: e.id, min: durEvento(e) })), tipo: ev.tipo });
       }
     } catch { toast("Não consegui salvar. Tente de novo."); }
   }
@@ -934,15 +960,21 @@ window.FB = (() => {
   function linhasDoMes() {
     const s = month.start, e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
     const ini = isoLocal(s), fim = isoLocal(e);
-    const rows = month.events.map(ev => {
+    const ja = new Set();
+    const rows = month.events.flatMap(ev => {
       const st = statusOf(ev), aid = alunoDoEvento(ev) || (st.aula && st.aula.alunoId);
-      return { data: ev.data, hora: ev.hora, aluno: aid && S.alunos.get(aid) ? S.alunos.get(aid).nome : ev.titulo, tipo: ev.tipo, st, conteudo: st.aula ? st.aula.conteudo : "" };
+      let min = durEvento(ev);
+      if (st.aula) { // uma assinatura pode cobrir dois horários colados: conta uma vez, com a duração assinada
+        if (!ja.has(st.aula.id)) min = durMin(st.aula); else if (idsDaAula(st.aula).includes(ev.id)) return [];
+        ja.add(st.aula.id);
+      }
+      return { aid, min, data: ev.data, hora: ev.hora, aluno: aid && S.alunos.get(aid) ? S.alunos.get(aid).nome : ev.titulo, tipo: ev.tipo, st, conteudo: st.aula ? st.aula.conteudo : "" };
     });
     // aulas assinadas que não estão na agenda (registro manual)
     const usados = new Set(rows.filter(r => r.st.aula).map(r => r.st.aula.id));
     for (const [id, a] of S.aulas) {
       if (usados.has(id) || a.data < ini || a.data >= fim) continue;
-      rows.push({ data: a.data, hora: a.hora || "", aluno: S.alunos.get(a.alunoId) ? S.alunos.get(a.alunoId).nome : "—", tipo: "fora da agenda", st: { k: "ok", label: "✓ Assinada" }, conteudo: a.conteudo || "" });
+      rows.push({ aid: a.alunoId, min: durMin(a), data: a.data, hora: a.hora || "", aluno: S.alunos.get(a.alunoId) ? S.alunos.get(a.alunoId).nome : "—", tipo: "fora da agenda", st: { k: "ok", label: "✓ Assinada" }, conteudo: a.conteudo || "" });
     }
     rows.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
     return rows;
@@ -957,9 +989,9 @@ window.FB = (() => {
     )];
     if (!mcp || month.status !== "ok" || month.key !== isoLocal(s)) { out.push(calMsg(month, ensureMonth)); return out; }
     const rows = linhasDoMes();
-    const cnt = (k) => rows.filter(r => r.st.k === k).length;
+    const soma = (rs) => fmtQtd(rs.reduce((t, r) => t + qtdMin(r.min), 0)), cnt = (k) => soma(rows.filter(r => r.st.k === k));
     out.push(h("div", { class: "summary" },
-      h("div", { class: "stat" }, h("b", { text: rows.length }), h("span", { text: "aulas no mês" })),
+      h("div", { class: "stat" }, h("b", { text: soma(rows) }), h("span", { text: "aulas no mês" })),
       h("div", { class: "stat" }, h("b", { text: cnt("ok"), style: "color:var(--ok)" }), h("span", { text: "dadas (assinadas)" })),
       h("div", { class: "stat" }, h("b", { text: cnt("falta"), style: "color:var(--no)" }), h("span", { text: "faltas" })),
       h("div", { class: "stat" }, h("b", { text: cnt("desmarcada") }), h("span", { text: "desmarcadas" })),
@@ -969,21 +1001,21 @@ window.FB = (() => {
     const por = new Map();
     for (const r of rows) {
       const x = por.get(r.aluno) || { aluno: r.aluno, total: 0, ok: 0, falta: 0, desm: 0, pend: 0 };
-      x.total++; if (r.st.k === "ok") x.ok++; else if (r.st.k === "falta") x.falta++; else if (r.st.k === "desmarcada") x.desm++; else if (r.st.k === "pendente") x.pend++;
+      const q = qtdMin(r.min); x.total += q; if (r.st.k === "ok") x.ok += q; else if (r.st.k === "falta") x.falta += q; else if (r.st.k === "desmarcada") x.desm += q; else if (r.st.k === "pendente") x.pend += q;
       por.set(r.aluno, x);
     }
     out.push(h("h4", { class: "sec", style: "margin-top:6px", text: "Por aluno" }));
     out.push(h("div", { class: "tblw" }, h("table", { class: "tbl" },
       h("tr", {}, ["Aluno", "Agendadas", "Dadas", "Faltas", "Desmarcadas", "Sem assinatura"].map((t, i) => h("th", { class: i ? "num" : false, text: t }))),
       [...por.values()].sort((a, b) => a.aluno.localeCompare(b.aluno, "pt-BR")).map(x => h("tr", {},
-        h("td", { text: x.aluno, style: "font-weight:600" }), h("td", { class: "num", text: x.total }), h("td", { class: "num", text: x.ok }),
-        h("td", { class: "num", text: x.falta || "–" }), h("td", { class: "num", text: x.desm || "–" }), h("td", { class: "num", style: x.pend ? "color:var(--warn);font-weight:600" : false, text: x.pend || "–" })))
+        h("td", { text: x.aluno, style: "font-weight:600" }), h("td", { class: "num", text: fmtQtd(x.total) }), h("td", { class: "num", text: fmtQtd(x.ok) }),
+        h("td", { class: "num", text: fmtQtd(x.falta || "–") }), h("td", { class: "num", text: fmtQtd(x.desm || "–") }), h("td", { class: "num", style: x.pend ? "color:var(--warn);font-weight:600" : false, text: fmtQtd(x.pend || "–") })))
     )));
     out.push(h("h4", { class: "sec", text: "Todas as aulas" }));
     out.push(h("div", { class: "tblw" }, h("table", { class: "tbl" },
-      h("tr", {}, ["Data", "Dia", "Horário", "Aluno", "Tipo", "Situação"].map(t => h("th", { text: t }))),
+      h("tr", {}, ["Data", "Dia", "Horário", "Duração", "Aluno", "Tipo", "Situação"].map(t => h("th", { text: t }))),
       rows.map(r => h("tr", {},
-        h("td", { text: fmtData(r.data) }), h("td", { text: diaSemana(r.data) }), h("td", { text: r.hora }),
+        h("td", { text: fmtData(r.data) }), h("td", { text: diaSemana(r.data) }), h("td", { text: r.hora }), h("td", { text: fmtDur(r.min) }),
         h("td", { text: r.aluno, style: "font-weight:600" }), h("td", { text: r.tipo }), h("td", {}, h("span", { class: "chip " + r.st.k, text: r.st.label }))))
     )));
     out.push(h("div", { class: "actions" }, h("button", { class: "btn-soft", text: "⬇️ Baixar planilha (CSV)", onclick: () => baixarCSV(rows) })));
@@ -992,8 +1024,8 @@ window.FB = (() => {
   async function baixarCSV(rows) {
     const esc = (v) => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const sit = { ok: "Dada", falta: "Falta", desmarcada: "Desmarcada", pendente: "Sem assinatura", agora: "Em andamento", futura: "Agendada" };
-    const linhas = [["Data", "Dia", "Horário", "Aluno", "Tipo", "Situação", "Conteúdo"].join(";")];
-    for (const r of rows) linhas.push([fmtData(r.data), diaSemana(r.data), r.hora, r.aluno, r.tipo, sit[r.st.k] || r.st.k, r.conteudo].map(esc).join(";"));
+    const linhas = [["Data", "Dia", "Horário", "Duração", "Aulas", "Aluno", "Tipo", "Situação", "Conteúdo"].join(";")];
+    for (const r of rows) linhas.push([fmtData(r.data), diaSemana(r.data), r.hora, fmtDur(r.min), fmtQtd(qtdMin(r.min)), r.aluno, r.tipo, sit[r.st.k] || r.st.k, r.conteudo].map(esc).join(";"));
     const s = month.start;
     if (!downloads) { toast("Abra a página no navegador (Chrome) para baixar a planilha.", 6000); return; }
     try { await downloads.save({ filename: `Aulas ${s.getFullYear()}-${pad2(s.getMonth()+1)}.csv`, data: "﻿" + linhas.join("\r\n") }); toast("Planilha salva ✓"); }
@@ -1016,12 +1048,9 @@ window.FB = (() => {
   }
   function dadosRelatorio(aid) {
     const evs = month.events.filter(ev => alunoDoEvento(ev) === aid || (statusOf(ev).aula && statusOf(ev).aula.alunoId === aid));
-    const st = evs.map(statusOf);
-    const ini = isoLocal(month.start), fim = isoLocal(new Date(month.start.getFullYear(), month.start.getMonth() + 1, 1));
-    const usados = new Set(st.filter(x => x.aula).map(x => x.aula.id));
-    let foraAgenda = 0;
-    for (const [id, a] of S.aulas) if (a.alunoId === aid && !usados.has(id) && a.data >= ini && a.data < fim) foraAgenda++;
-    const aulas = { agendadas: evs.length, dadas: st.filter(x => x.k === "ok").length + foraAgenda, faltas: st.filter(x => x.k === "falta").length, desmarcadas: st.filter(x => x.k === "desmarcada").length };
+    const rows = linhasDoMes().filter(r => r.aid === aid), por = (k) => rows.filter(r => r.st.k === k), qt = (rs) => rs.reduce((t, r) => t + qtdMin(r.min), 0);
+    const aulas = { agendadas: qt(rows), dadas: qt(por("ok")), faltas: qt(por("falta")), desmarcadas: qt(por("desmarcada")),
+      min: por("ok").reduce((t, r) => t + r.min, 0), linhas: rows.filter(r => r.st.k === "ok" || r.st.k === "falta") };
     const vistos = new Map();
     for (const ev of evs) for (const l of ev.listas || []) { const k = listaKey(l); if (!vistos.has(k)) vistos.set(k, { ...l, data: ev.data, auto: true }); }
     const r = relDoc(aid);
@@ -1074,14 +1103,21 @@ window.FB = (() => {
     const contaFeitas = (x) => x.listas.filter(l => x.status[listaKey(l)] === "fez").length;
     const nFeitas = h("b", { text: contaFeitas(d), style: "color:var(--ok)" }), nExerc = h("b", { text: somaExerc(d.listas) });
     out.push(h("div", { class: "summary" },
-      h("div", { class: "stat" }, h("b", { text: d.aulas.dadas, style: "color:var(--ok)" }), h("span", { text: "aulas dadas" })),
-      h("div", { class: "stat" }, h("b", { text: d.aulas.faltas, style: "color:var(--no)" }), h("span", { text: "faltas" })),
+      h("div", { class: "stat" }, h("b", { text: fmtQtd(d.aulas.dadas), style: "color:var(--ok)" }), h("span", { text: d.aulas.min ? `aulas dadas (${fmtDur(d.aulas.min)})` : "aulas dadas" })),
+      h("div", { class: "stat" }, h("b", { text: fmtQtd(d.aulas.faltas), style: "color:var(--no)" }), h("span", { text: "faltas" })),
       h("div", { class: "stat" }, h("b", { text: d.listas.length }), h("span", { text: "listas no mês" })),
       h("div", { class: "stat" }, nFeitas, h("span", { text: "listas feitas" })),
       h("div", { class: "stat" }, nExerc, h("span", { text: "exercícios feitos" }))
     ));
+    // aulas, com a duração de cada uma
+    out.push(h("h4", { class: "sec", style: "margin-top:6px", text: "1. Aulas do mês" }));
+    out.push(d.aulas.linhas.length ? h("div", { class: "tblw" }, h("table", { class: "tbl" },
+      h("tr", {}, ["Data", "Dia", "Horário", "Duração", "Situação"].map(t => h("th", { text: t }))),
+      d.aulas.linhas.map(r => h("tr", {}, h("td", { text: fmtData(r.data) }), h("td", { text: diaSemana(r.data) }), h("td", { text: r.hora || "—" }),
+        h("td", { text: `${fmtDur(r.min)} (${nAulas(qtdMin(r.min))})`, style: "font-weight:600" }), h("td", {}, h("span", { class: "chip " + r.st.k, text: r.st.label }))))))
+      : h("div", { class: "empty", text: "Nenhuma aula dada neste mês ainda." }));
     // listas
-    out.push(h("h4", { class: "sec", style: "margin-top:6px", text: "1. Listas do mês" }));
+    out.push(h("h4", { class: "sec", text: "2. Listas do mês" }));
     const box = h("div", { class: "card" });
     if (!d.listas.length) box.append(h("div", { class: "empty", text: "Nenhuma lista anotada na agenda neste mês. As listas geradas na Plataforma de Aulas aparecem aqui sozinhas." }));
     for (const l of d.listas) {
@@ -1127,7 +1163,7 @@ window.FB = (() => {
     } })));
     out.push(box);
     // texto
-    out.push(h("h4", { class: "sec", text: "2. Como o aluno está" }));
+    out.push(h("h4", { class: "sec", text: "3. Como o aluno está" }));
     const ta = h("textarea", { class: "rl-txt", placeholder: "Escreva aqui como o aluno está indo: evolução, dificuldades, comportamento, próximos passos…" });
     ta.value = d.texto;
     let tTimer;
@@ -1172,7 +1208,7 @@ window.FB = (() => {
     let y = S.config.professor ? 48 : 42;
     // quadros de resumo
     const feitas = d.listas.filter(l => d.status[listaKey(l)] === "fez").length;
-    const boxes = [[d.aulas.dadas, "aulas dadas"], [d.aulas.faltas, "faltas"], [d.listas.length, "listas no mês"], [feitas, "listas feitas"]];
+    const boxes = [[fmtQtd(d.aulas.dadas), "aulas dadas"], [fmtQtd(d.aulas.faltas), "faltas"], [d.listas.length, "listas no mês"], [feitas, "listas feitas"]];
     const exerc = somaExerc(d.listas);
     if (exerc !== "–") boxes.push([exerc, "exercícios feitos"]);
     const bw = (W - 2 * M - (boxes.length - 1) * 4) / boxes.length;
@@ -1183,6 +1219,26 @@ window.FB = (() => {
       doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA); doc.text(t, x + bw / 2, y + 16.5, { align: "center" });
     });
     y += 35;
+    // aulas
+    doc.setFont("times", "bold"); doc.setFontSize(16); doc.setTextColor(...TINTA); doc.text("Aulas", M, y);
+    if (d.aulas.min) { doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA); doc.text(`Total dado: ${fmtDur(d.aulas.min)} (${nAulas(d.aulas.dadas)})`, W - M, y, { align: "right" }); }
+    y += 4;
+    if (!d.aulas.linhas.length) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA); doc.text("Nenhuma aula neste mês.", M, y); y += 6; }
+    else {
+      pdfCaixa(doc, M, y, W - 2 * M, 8, BEGE, 1.5);
+      [["Data", 3], ["Dia", 34], ["Horário", 62], ["Duração", 90], ["Situação", 138]].forEach(([t, x]) => pdfRotulo(doc, t, M + x, y + 5.3));
+      y += 9.5;
+      for (const r of d.aulas.linhas) {
+        if (y + 8 > H - 25) y = novaPag();
+        const mid = y + 5.4, dada = r.st.k === "ok";
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...TINTA);
+        doc.text(fmtData(r.data), M + 3, mid); doc.text(diaSemana(r.data), M + 34, mid); doc.text(r.hora || "—", M + 62, mid);
+        doc.setFont("helvetica", "bold"); doc.text(`${fmtDur(r.min)} (${nAulas(qtdMin(r.min))})`, M + 90, mid);
+        doc.setTextColor(...(dada ? [21, 128, 61] : [200, 30, 58])); doc.text(dada ? "Aula dada" : "Faltou", M + 138, mid);
+        pdfTracejado(doc, M, y + 8, W - M); y += 8;
+      }
+    }
+    y += 12; if (y + 30 > H - 25) y = novaPag();
     // listas
     doc.setFont("times", "bold"); doc.setFontSize(16); doc.setTextColor(...TINTA); doc.text("Listas de exercícios", M, y); y += 4;
     if (!d.listas.length) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA); doc.text("Nenhuma lista neste mês.", M, y); y += 6; }
@@ -1235,13 +1291,13 @@ window.FB = (() => {
     const alunos = alunosOrdenados();
     const cards = alunos.map(a => {
       const p = pacoteAberto(a.id);
-      const n = p ? aulasDoPacote(p.id).length : 0;
+      const n = p ? somaQtd(aulasDoPacote(p.id)) : 0;
       const prev = p && p.previstas ? Number(p.previstas) : 0;
       return h("div", { class: "card aluno-card", style: `--c:${corDe(a.id)}`, onclick: () => { view = { name: "aluno", id: a.id }; render(); scrollTo(0, 0); } },
         h("div", { class: "quem" }, avatar(a.id, a.nome),
           h("div", {}, h("div", { class: "nome", text: a.nome }),
             (a.serie || a.materia) ? h("div", { class: "serie", text: [a.serie, a.materia].filter(Boolean).join(" · ") }) : null)),
-        p ? h("div", { class: "conta" }, h("b", { text: n }), prev ? `de ${prev} aulas` : `aula${n === 1 ? "" : "s"}`,
+        p ? h("div", { class: "conta" }, h("b", { text: fmtQtd(n) }), prev ? `de ${prev} aulas` : nAulas(n).split(" ")[1],
             prev && n >= prev ? h("span", { class: "cheio", text: "Completo" }) : null)
           : h("div", { class: "sem", text: "Sem pacote aberto" }),
         p ? h("div", { class: "pac", text: p.nome }) : null,
@@ -1285,23 +1341,24 @@ window.FB = (() => {
         h("div", { class: "empty" }, h("p", { text: "Nenhum pacote em andamento." }),
           h("button", { class: "btn", text: "Iniciar novo pacote", onclick: () => novoPacote(aid) }))));
     } else {
-      const aulas = aulasDoPacote(p.id);
+      const aulas = aulasDoPacote(p.id), feitas = somaQtd(aulas);
       const prev = p.previstas ? Number(p.previstas) : 0;
       const box = h("div", { class: "card pac-box", style: `--c:${corDe(aid)}` });
       box.append(h("div", { class: "pac-top" },
         h("div", { class: "nomep" }, h("h3", { text: p.nome }), h("span", { class: "pill", text: "Em andamento" })),
-        h("div", { class: "conta" }, h("b", { text: aulas.length }), prev ? `de ${prev} aulas` : `aula${aulas.length === 1 ? "" : "s"}`)
+        h("div", { class: "conta" }, h("b", { text: fmtQtd(feitas) }), prev ? `de ${prev} aulas` : nAulas(feitas).split(" ")[1])
       ));
-      if (prev) box.append(progresso(aulas.length, prev));
-      box.append(h("button", { class: "btn big-sign", onclick: () => abrirAssinatura(aid, p.id) }, "✍️ Registrar aula (assinatura)"));
+      if (prev) box.append(progresso(feitas, prev));
+      box.append(h("button", { class: "btn big-sign", onclick: () => registrarAula(aid, p.id) }, "✍️ Registrar aula (assinatura)"));
       const lista = h("div", { class: "aulas" });
       if (!aulas.length) lista.append(h("div", { class: "empty", text: "Ainda não há aulas neste pacote." }));
       aulas.forEach((au, i) => {
         lista.append(h("div", { class: "aula" },
           h("div", { class: "n", text: i + 1 }),
-          h("div", { class: "d" }, fmtData(au.data), h("small", { text: diaSemana(au.data) + (au.hora ? " · " + au.hora : "") })),
+          h("div", { class: "d" }, fmtData(au.data), h("small", { text: diaSemana(au.data) + (au.hora ? " · " + au.hora : "") }),
+            h("button", { class: "dur", title: "Mudar a duração", onclick: () => mudarDuracao(au) }, `${fmtDur(durMin(au))} · ${nAulas(qtdMin(durMin(au)))}`)),
           (() => {
-            const ls = listas.filter(l => l.eventId && au.eventId ? l.eventId === au.eventId : l.data === au.data);
+            const ls = listas.filter(l => l.eventId && au.eventId ? idsDaAula(au).includes(l.eventId) : l.data === au.data);
             return h("div", { class: "c" }, au.conteudo || (ls.length ? null : "—"), ls.map(l => h("span", { class: "li-tag" }, icoLista(), `Lista ${l.n}`)));
           })(),
           h("canvas", { "data-sig": au.id, width: 440, height: 132 }),
@@ -1309,7 +1366,7 @@ window.FB = (() => {
         ));
       });
       box.append(lista);
-      if (prev && aulas.length >= prev) box.append(h("div", { class: "notice", style: "margin-top:16px", text: "Pacote completo! Encerre para gerar o PDF final." }));
+      if (prev && feitas >= prev) box.append(h("div", { class: "notice", style: "margin-top:16px", text: "Pacote completo! Encerre para gerar o PDF final." }));
       box.append(h("div", { class: "actions" },
         h("button", { class: "btn-soft", text: "📄 Gerar PDF parcial", disabled: !aulas.length, onclick: () => gerarPDF(p.id) }),
         h("button", { class: "btn-ghost", text: "Encerrar pacote e gerar PDF", disabled: !aulas.length, onclick: () => encerrarPacote(p.id) }),
@@ -1328,9 +1385,9 @@ window.FB = (() => {
     if (fechados.length) {
       out.push(h("h4", { class: "sec", text: "Pacotes encerrados" }));
       out.push(h("div", { class: "hist" }, fechados.map(fp => {
-        const n = aulasDoPacote(fp.id).length;
+        const n = somaQtd(aulasDoPacote(fp.id));
         return h("div", { class: "card row" },
-          h("div", { class: "t" }, h("b", { text: fp.nome }), h("span", { text: `${n} aula${n === 1 ? "" : "s"} · encerrado em ${fp.fechadoEm ? fmtTs(fp.fechadoEm).slice(0, 10) : "—"}` })),
+          h("div", { class: "t" }, h("b", { text: fp.nome }), h("span", { text: `${nAulas(n)} · encerrado em ${fp.fechadoEm ? fmtTs(fp.fechadoEm).slice(0, 10) : "—"}` })),
           h("span", { class: "pill closed", text: "Encerrado" }),
           h("button", { class: "btn-soft", text: "📄 PDF", onclick: () => gerarPDF(fp.id) }),
           h("button", { class: "btn-plain", text: "Reabrir", onclick: () => reabrirPacote(fp.id, aid) })
@@ -1453,13 +1510,25 @@ window.FB = (() => {
     const l = assinarPend;
     if (!S.alunos.has(l.aid) || !(loaded.pacotes && loaded.aulas) && !slow && navigator.onLine) return;
     assinarPend = null;
-    if (l.ev && [...S.aulas.values()].some(a => a.eventId === l.ev || !a.eventId && a.alunoId === l.aid && a.data === l.data)) { toast("Esta aula já foi assinada ✓"); return; }
+    if (l.ev.length && [...S.aulas.values()].some(a => l.ev.some(e => idsDaAula(a).includes(e)) || !a.eventId && a.alunoId === l.aid && a.data === l.data)) { toast("Esta aula já foi assinada ✓"); return; }
     let p = pacoteAberto(l.aid), pid = p && p.id;
     if (!pid) pid = await novoPacote(l.aid);
-    if (pid) abrirAssinatura(l.aid, pid, l.data ? { data: l.data, hora: l.hora, eventId: l.ev, tipo: /_\d{8}T\d{6}/.test(l.ev) ? "fixa" : "avulsa" } : null);
+    if (pid) registrarAula(l.aid, pid, l.data ? { data: l.data, hora: l.hora, evs: l.ev.map((id, i) => ({ id, min: l.min[i] > 0 && l.min[i] <= 600 ? l.min[i] : 60 })), tipo: /_\d{8}T\d{6}/.test(l.ev[0]) ? "fixa" : "avulsa" } : null);
   }
-  function abrirAssinatura(aid, pid, ext) {
-    signCtx = { aid, pid, ext: ext || null };
+  // já existe assinatura nesse dia? só repete se a pessoa confirmar (dois horários diferentes da agenda no mesmo dia são normais)
+  async function podeRepetir(aid, data, ids) {
+    const doDia = [...S.aulas.values()].filter(a => a.alunoId === aid && a.data === data);
+    if (!doDia.length || ids.length && doDia.every(a => a.eventId && !idsDaAula(a).some(i => ids.includes(i)))) return true;
+    return !!(await modal({ title: data === hojeISO() ? "A aula de hoje já foi assinada" : `A aula de ${fmtData(data)} já foi assinada`, text: "Registre outra só se houve mais uma aula nesse dia.", ok: "Registrar outra" }));
+  }
+  async function registrarAula(aid, pid, ext) {
+    const data = (ext && ext.data) || hojeISO();
+    if (await podeRepetir(aid, data, ((ext && ext.evs) || []).map(e => e.id))) abrirAssinatura(aid, pid, ext, data);
+  }
+  function abrirAssinatura(aid, pid, ext, liberado) {
+    signCtx = { aid, pid, ext: ext || null, liberado };
+    const dur = ext && ext.evs && ext.evs.length ? ext.evs.reduce((t, e) => t + e.min, 0) : 60;
+    $("#sgDur").replaceChildren(...opcoesDur(dur).map(o => h("option", { value: o.v, text: o.t }))); $("#sgDur").value = String(dur);
     const nome = S.alunos.get(aid) ? S.alunos.get(aid).nome : "";
     $("#sgNome").textContent = nome; $("#padUnder").textContent = nome;
     $("#sgData").value = (ext && ext.data) || hojeISO(); $("#sgCont").value = "";
@@ -1475,18 +1544,24 @@ window.FB = (() => {
     if (!signCtx || !strokes.length) return;
     const data = $("#sgData").value;
     if (!data) { toast("Escolha a data da aula."); return; }
-    const btn = $("#sgOk"), cancelar = $("#sgCancel"); btn.disabled = cancelar.disabled = true; btn.textContent = "Salvando…";
+    const btn = $("#sgOk"), cancelar = $("#sgCancel"); btn.disabled = cancelar.disabled = true;
     try {
+      if (data !== signCtx.liberado && !(await podeRepetir(signCtx.aid, data, []))) return;
+      btn.textContent = "Salvando…";
       const ref = col("aulas").doc();
       const sig = strokes.filter(s => s.length);
       const ext = signCtx.ext;
-      const doc = { alunoId: signCtx.aid, pacoteId: signCtx.pid, data, hora: (ext && ext.data === data && ext.hora) ? ext.hora : (data === hojeISO() ? agoraHM() : ""), conteudo: $("#sgCont").value.trim().slice(0, 120), criadoEm: Date.now() };
-      if (ext && ext.eventId && ext.data === data) { doc.eventId = ext.eventId; doc.tipo = ext.tipo; }
+      const doc = { alunoId: signCtx.aid, pacoteId: signCtx.pid, data, hora: (ext && ext.data === data && ext.hora) ? ext.hora : (data === hojeISO() ? agoraHM() : ""), duracao: Number($("#sgDur").value) || 60, conteudo: $("#sgCont").value.trim().slice(0, 120), criadoEm: Date.now() };
+      if (ext && ext.evs && ext.evs.length && ext.data === data) {
+        // se a duração foi diminuída, só entram os horários que ela cobre
+        const ids = []; let t = 0; for (const e of ext.evs) { if (ids.length && t >= doc.duracao) break; ids.push(e.id); t += e.min; }
+        doc.eventId = ids[0]; doc.tipo = ext.tipo; if (ids.length > 1) doc.eventIds = ids;
+      }
       // assinatura e aula num lote só: ou entram as duas, ou nenhuma
       const lote = db.batch();
       lote.set(col("assinaturas").doc(ref.id), { s: encodeSig(sig) });
       lote.set(ref, doc);
-      if (doc.eventId && S.faltas.has(doc.eventId)) lote.delete(col("faltas").doc(doc.eventId));
+      for (const id of idsDaAula(doc)) if (S.faltas.has(id)) lote.delete(col("faltas").doc(id));
       sigCache.set(ref.id, sig);
       const c = await gravar(lote.commit());
       fecharAssinatura();
@@ -1784,6 +1859,11 @@ window.FB = (() => {
     if (!r) return;
     try { await gravar(col("pacotes").doc(pid).update({ nome: r.nome || p.nome, previstas: Number(r.previstas) || 0 })); } catch { toast("Não consegui salvar."); }
   }
+  async function mudarDuracao(au) {
+    const r = await modal({ title: "Duração da aula", text: `Aula de ${fmtData(au.data)}.`, fields: [{ name: "d", label: "Duração", type: "select", value: String(durMin(au)), options: opcoesDur(durMin(au)) }] });
+    if (!r) return;
+    try { const c = await gravar(col("aulas").doc(au.id).update({ duracao: Number(r.d) })); toast("Duração salva ✓" + avisoFila(c)); } catch { toast("Não consegui salvar."); }
+  }
   async function apagarAula(au) {
     const r = await modal({ title: "Apagar esta aula?", text: `Aula de ${fmtData(au.data)} e a assinatura serão removidas. Isso não pode ser desfeito.`, ok: "Apagar", danger: true });
     if (!r) return;
@@ -1792,8 +1872,8 @@ window.FB = (() => {
   }
   async function encerrarPacote(pid) {
     const p = S.pacotes.get(pid);
-    const n = aulasDoPacote(pid).length;
-    const r = await modal({ title: "Encerrar pacote?", text: `“${p.nome}” será encerrado com ${n} aula${n === 1 ? "" : "s"} e o PDF será gerado. Você pode reabrir depois, se precisar.`, ok: "Encerrar e gerar PDF" });
+    const n = somaQtd(aulasDoPacote(pid));
+    const r = await modal({ title: "Encerrar pacote?", text: `“${p.nome}” será encerrado com ${nAulas(n)} e o PDF será gerado. Você pode reabrir depois, se precisar.`, ok: "Encerrar e gerar PDF" });
     if (!r) return;
     try { await gravar(col("pacotes").doc(pid).update({ status: "fechado", fechadoEm: Date.now() })); }
     catch { toast("Não consegui encerrar."); return; }
@@ -1877,7 +1957,7 @@ window.FB = (() => {
     info.push(["Aluno", aluno.nome]);
     info.push(["Pacote", p.nome]);
     info.push(["Período", `${fmtData(aulas[0].data)} a ${fmtData(aulas[aulas.length - 1].data)}`]);
-    info.push(["Aulas realizadas", `${aulas.length}${p.previstas ? " de " + p.previstas + " previstas" : ""}`]);
+    info.push(["Aulas realizadas", `${fmtQtd(somaQtd(aulas))}${p.previstas ? " de " + p.previstas + " previstas" : ""} (${fmtDur(somaMin(aulas))} no total)`]);
     info.push(["Situação", p.status === "fechado" ? `Encerrado em ${fmtTs(p.fechadoEm || Date.now()).slice(0, 10)}` : "Em andamento (relatório parcial)"]);
     let y = 34;
     for (const [k, v] of info) {
@@ -1889,7 +1969,7 @@ window.FB = (() => {
 
     // Tabela
     const cols = [
-      { t: "Nº", w: 11 }, { t: "Data", w: 24 }, { t: "Dia", w: 22 }, { t: "Conteúdo", w: 63 }, { t: "Assinatura do aluno", w: 60 }
+      { t: "Nº", w: 11 }, { t: "Data", w: 24 }, { t: "Dia", w: 22 }, { t: "Duração", w: 22 }, { t: "Conteúdo", w: 41 }, { t: "Assinatura do aluno", w: 60 }
     ];
     const rowH = 22;
     const header = () => {
@@ -1910,10 +1990,12 @@ window.FB = (() => {
       x += cols[1].w;
       doc.setFontSize(10.5); doc.setTextColor(...TINTA);
       doc.text(diaSemana(a.data), x + 2.5, mid); x += cols[2].w;
+      doc.setFont("helvetica", "bold"); doc.text(fmtDur(durMin(a)), x + 2.5, mid - 2); doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5); doc.setTextColor(...CINZA); doc.text(nAulas(qtdMin(durMin(a))), x + 2.5, mid + 3); x += cols[3].w;
       doc.setFontSize(9.5); doc.setTextColor(...TINTA);
-      const lines = doc.splitTextToSize(a.conteudo || "—", cols[3].w - 5).slice(0, 3);
-      doc.text(lines, x + 2.5, mid - (lines.length - 1) * 1.9); x += cols[3].w;
-      if (sigs[i].length) doc.addImage(sigPNG(sigs[i]), "PNG", x + 2, y + 1.5, cols[4].w - 4, rowH - 3);
+      const lines = doc.splitTextToSize(a.conteudo || "—", cols[4].w - 5).slice(0, 3);
+      doc.text(lines, x + 2.5, mid - (lines.length - 1) * 1.9); x += cols[4].w;
+      if (sigs[i].length) doc.addImage(sigPNG(sigs[i]), "PNG", x + 2, y + 1.5, cols[5].w - 4, rowH - 3);
       y += rowH;
     });
 

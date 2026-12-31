@@ -824,12 +824,12 @@ window.FB = (() => {
       const r = S.relatorios.get(`${aid}_${(l.data || "").slice(0, 7)}`);
       if (r && (r.ocultas || []).includes(listaKey(l))) continue;
       const e = estadoLista(aid, l);
-      listas[l.id] = { n: l.n, disc: l.disc || "", d: l.data || "", t: e.total, f: e.feitos, st: e.st, p: l.pdf || null };
+      listas[l.id] = { n: l.n, disc: l.disc || "", d: l.data || "", t: e.total, f: e.feitos, st: e.st, p: l.pdf || null, a: !!(l.eventId || l.aula) };
     }
     for (const r of S.relatorios.values()) if (r.alunoId === aid && r.liberado) rel[r.mes] = { texto: r.liberado.texto || "", l: r.liberado.l || [] };
     const porData = (a, b) => (a.d + a.h).localeCompare(b.d + b.h);
     return {
-      nome: primeiroNome(S.alunos.get(aid).nome), listas, rel, mat: Object.fromEntries(interativosDe(aid).map(([k, m]) => [k, { n: m.n, l: m.l || null, d: m.d }])),
+      nome: primeiroNome(S.alunos.get(aid).nome), listas, rel, mat: Object.fromEntries(interativosDe(aid).map(([k, m]) => [k, { n: m.n, l: m.l || null, d: m.d, a: !!m.a }])),
       aulas: [...S.aulas.values()].filter(a => a.alunoId === aid).map(a => ({ d: a.data, h: a.hora || "", m: durMin(a), c: a.conteudo || "" })).sort(porData),
       faltas: [...S.faltas.values()].filter(f => f.alunoId === aid && f.tipo === "falta").map(f => ({ d: f.data, h: f.hora || "", m: f.min || 60 })).sort(porData),
       pacote: p ? { nome: p.nome, q: somaQtd(aulasDoPacote(p.id)), prev: Number(p.previstas) || 0 } : null

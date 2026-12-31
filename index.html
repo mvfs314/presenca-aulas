@@ -139,7 +139,7 @@
   .li-st button.on{border:2px solid var(--bd);box-shadow:2px 2px 0 var(--sh)}
   .li-st .fez.on{background:var(--ok);color:#fff}.li-st .parcial.on{background:var(--yel);color:var(--bd)}.li-st .nao.on{background:var(--no);color:#fff}
   .li-tag.fez .li-ico{background:#dcf3e4;color:#15803d}.li-tag.parcial .li-ico{background:#fff0c2;color:#92400e}.li-tag.nao .li-ico{background:#fde2e6;color:#c81e3a}
-  .li-tag{display:inline-flex;align-items:center;gap:7px;margin:2px 12px 2px 0;font-weight:600}.li-tag .li-ico{width:28px;height:28px;border-radius:8px}.li-tag .ico{width:16px;height:16px}
+  .li-tag{display:inline-flex;align-items:center;gap:7px;margin:2px 10px 2px 4px;font-weight:600}.li-tag .li-ico{width:28px;height:28px;border-radius:8px}.li-tag .ico{width:16px;height:16px}
   .hist{display:flex;flex-direction:column;gap:14px}
   .hist .row{display:flex;align-items:center;gap:10px;padding:15px 20px;flex-wrap:wrap}
   .hist .row .t{flex:1;min-width:200px}
@@ -474,6 +474,8 @@ window.FB = (() => {
     ["🔄", "M20 11a8 8 0 0 0-14.500-3.500L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 3.500L20 15M20 20v-5h-5"],
     ["⟳", "M20 11a8 8 0 0 0-14.500-3.500L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 3.500L20 15M20 20v-5h-5"],
     ["↩️", "M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H8"],
+    ["🔗", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.500 1.500M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.500-1.500"],
+    ["💬", "M4 5h16v11H10l-5 4v-4H4z"], ["👁", "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.500a2.500 2.500 0 0 1 0 5 2.500 2.500 0 0 1 0-5"],
     ["←", "M19 12H5M11 6l-6 6 6 6"], ["‹", "M14.500 6l-6 6 6 6"], ["›", "M9.500 6l6 6-6 6"],
     ["✓", "M5 12.500l5 5L19 7"], ["✗", "M6 6l12 12M18 6L6 18"], ["✕", "M6 6l12 12M18 6L6 18"], ["＋", "M12 5v14M5 12h14"]
   ];
@@ -571,7 +573,7 @@ window.FB = (() => {
   const S = { alunos: new Map(), responsaveis: new Map(), pacotes: new Map(), aulas: new Map(), faltas: new Map(), relatorios: new Map(), listas: new Map(), config: {} };
   const loaded = { alunos: false, responsaveis: false, pacotes: false, aulas: false, faltas: false, relatorios: false };
   let user = null;
-  let configLoaded = false;
+  let configLoaded = false, listasOk = false;
   let view = { name: "agenda" };
   // a Plataforma de Aulas abre direto a ficha: …/#aluno=ID
   // com &assinar=1 já abre a assinatura (ev, data e hora são os da aula da agenda)
@@ -653,7 +655,7 @@ window.FB = (() => {
     }, onErr);
     sub("alunos"); sub("responsaveis"); sub("pacotes"); sub("aulas"); sub("faltas"); sub("relatorios");
     // listas salvas pela Plataforma de Aulas; se falharem, o resto do app segue normal
-    col("listas").onSnapshot((snap) => { S.listas = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }, () => {});
+    col("listas").onSnapshot({ includeMetadataChanges: true }, (snap) => { S.listas = new Map(snap.docs.map(d => [d.id, d.data()])); if (!snap.metadata.fromCache) listasOk = true; render(); }, () => {});
     base.onSnapshot((d) => {
       const novo = (d.exists && d.data()) || {};
       const mudouCal = JSON.stringify(novo.calendarios || null) !== JSON.stringify(S.config.calendarios || null);
@@ -665,6 +667,7 @@ window.FB = (() => {
   // ---------- render ----------
   let renderPendente = false;
   function render() {
+    agendarPaginas();
     // enquanto o professor escreve no relatório (texto ou exercícios), não redesenha (para não perder o cursor)
     const ae = document.activeElement;
     if (view.name === "relAluno" && ae && ae.matches && ae.matches(".rl-txt,.rl-q input")) { renderPendente = true; return; }
@@ -806,6 +809,111 @@ window.FB = (() => {
     if (month.key !== key) carregar(month, s, new Date(s.getFullYear(), s.getMonth() + 1, 1), key);
   }
 
+  /* ---------- página do aluno e dos pais ----------
+     paginas/{código}: cópia só do que os pais podem ver, aberta por um link com código sorteado.
+     Nunca vai: sobrenome, CPF, contatos, valores, assinaturas, observações e comentário não liberado. */
+  const ENDERECO = "https://plataforma-aulas.pages.dev/aluno/#";
+  const primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0];
+  const paginaRef = (t) => db.doc("paginas/" + t);
+  function dadosPagina(aid) {
+    const p = pacoteAberto(aid), listas = {}, rel = {};
+    for (const l of listasDoAluno(aid)) {
+      const r = S.relatorios.get(`${aid}_${(l.data || "").slice(0, 7)}`);
+      if (r && (r.ocultas || []).includes(listaKey(l))) continue;
+      const e = estadoLista(aid, l);
+      listas[l.id] = { n: l.n, disc: l.disc || "", d: l.data || "", t: e.total, f: e.feitos, st: e.st, p: l.pdf || null };
+    }
+    for (const r of S.relatorios.values()) if (r.alunoId === aid && r.liberado) rel[r.mes] = { texto: r.liberado.texto || "", l: r.liberado.l || [] };
+    const porData = (a, b) => (a.d + a.h).localeCompare(b.d + b.h);
+    return {
+      nome: primeiroNome(S.alunos.get(aid).nome), listas, rel,
+      aulas: [...S.aulas.values()].filter(a => a.alunoId === aid).map(a => ({ d: a.data, h: a.hora || "", m: durMin(a), c: a.conteudo || "" })).sort(porData),
+      faltas: [...S.faltas.values()].filter(f => f.alunoId === aid && f.tipo === "falta").map(f => ({ d: f.data, h: f.hora || "", m: f.min || 60 })).sort(porData),
+      pacote: p ? { nome: p.nome, q: somaQtd(aulasDoPacote(p.id)), prev: Number(p.previstas) || 0 } : null
+    };
+  }
+  const ordenado = (v) => Array.isArray(v) ? v.map(ordenado) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, ordenado(v[k])])) : v;
+  const marca = (d) => { const s = JSON.stringify(ordenado(d)); let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return `${a >>> 0}.${b >>> 0}.${s.length}`; };
+  const pub = { get: () => { try { return JSON.parse(localStorage.getItem("paginasPub")) || {}; } catch { return {}; } }, por: (t, m) => { const o = pub.get(); if (m) o[t] = m; else delete o[t]; try { localStorage.setItem("paginasPub", JSON.stringify(o)); } catch {} } };
+  // troca só os campos daqui: o que outro app puser na página continua lá
+  const publicar = (t, d) => paginaRef(t).set({ ...d, em: Date.now() }, { mergeFields: [...Object.keys(d), "em"] });
+  // qualquer mudança (assinatura, falta, lista, relatório) vai sozinha para as páginas que existem
+  let pagT = null, pagErro = false;
+  function agendarPaginas() { clearTimeout(pagT); pagT = setTimeout(sincronizarPaginas, 1200); }
+  function sincronizarPaginas() {
+    if (!db || !listasOk || !Object.values(loaded).every(Boolean)) return;
+    const feitas = pub.get();
+    for (const [aid, a] of S.alunos) {
+      if (!a.pagina) continue;
+      const d = dadosPagina(aid), m = marca(d), t = a.pagina;
+      if (feitas[t] === m || enviando.get(t) === m) continue;
+      enviando.set(t, m);
+      publicar(t, d).then(() => pub.por(t, m), () => { if (!pagErro) { pagErro = true; toast("Não consegui atualizar a página do aluno. Vou tentar de novo quando o app abrir.", 6000); } }).then(() => { if (enviando.get(t) === m) enviando.delete(t); });
+    }
+  }
+  const enviando = new Map();
+  const novoCodigo = () => { const L = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; return [...crypto.getRandomValues(new Uint32Array(24))].map(n => L[n % L.length]).join(""); };
+  const comPrazo = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code: "prazo" }), 12000))]);
+  const REGRA = () => `    match /paginas/{pagina} {
+      allow get: if true;
+      allow read, write: if request.auth != null && request.auth.uid == '${user.uid}';
+      match /pdfs/{arquivo} {
+        allow get: if true;
+        allow read, write: if request.auth != null && request.auth.uid == '${user.uid}';
+      }
+    }
+`;
+  async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { await modal({ title: "Copie o texto", fields: [{ name: "t", label: "Toque e segure para copiar", value: txt }], ok: "Pronto" }); } }
+  async function falhaPagina(e) {
+    if (!e || e.code !== "permission-denied") { toast("Não consegui falar com a nuvem. Verifique a internet e tente de novo.", 6000); return; }
+    const r = await sheet("Falta a permissão no Firebase", "É uma vez só. Copie o texto, abra as regras e cole logo abaixo da linha que começa com “match /databases”. Não apague nada. Depois toque em Publicar.",
+      [{ k: "copiar", label: "📄 Copiar o texto", cls: "btn" }, { k: "abrir", label: "🔗 Abrir as regras" }]);
+    if (r === "copiar") { await copiar(REGRA(), "Texto copiado ✓"); falhaPagina(e); }
+    if (r === "abrir") window.open("https://console.firebase.google.com/project/presenca-aulas/firestore/rules", "_blank", "noopener");
+  }
+  async function abrirPagina(aid) {
+    const a = S.alunos.get(aid), nome = primeiroNome(a.nome);
+    if (!a.pagina) {
+      if (!navigator.onLine || !listasOk || !Object.values(loaded).every(Boolean)) { toast("Para criar a página é preciso internet. Tente de novo em instantes.", 5000); return; }
+      if (!(await modal({ title: `Criar a página de ${nome}?`, text: "Quem tiver o link vê as aulas, as faltas, as listas, o pacote e os comentários que você liberar. Não aparecem sobrenome, CPF, telefone, valores nem assinaturas.", ok: "Criar página" }))) return;
+      const t = novoCodigo(), d = dadosPagina(aid);
+      try { await comPrazo(publicar(t, d)); pub.por(t, marca(d)); await gravar(col("alunos").doc(aid).update({ pagina: t })); a.pagina = t; toast("Página criada ✓"); }
+      catch (e) { falhaPagina(e); return; }
+    }
+    const link = ENDERECO + a.pagina, resp = a.responsavelId ? S.responsaveis.get(a.responsavelId) : null;
+    const r = await sheet(`Página de ${nome}`, "Atualiza sozinha a cada aula, falta ou lista.", [
+      { k: "zap", label: resp && resp.telefone ? `💬 Enviar para ${primeiroNome(resp.nome)}` : "💬 Enviar no WhatsApp", cls: "btn" }, { k: "ver", label: "👁 Ver a página" }, { k: "copiar", label: "📄 Copiar o link" },
+      { k: "trocar", label: "🔄 Trocar o link" }, { k: "tirar", label: "🗑️ Tirar do ar" }]);
+    if (r === "zap") {
+      let f = soDigitos(resp && resp.telefone); if (f.length === 10 || f.length === 11) f = "55" + f; if (f.length < 12) f = "";
+      const msg = `Olá${resp ? ", " + primeiroNome(resp.nome) : ""}! Esta é a página de ${nome}, com as aulas, as listas e o acompanhamento de cada mês. Ela se atualiza sozinha.\n\n${link}`;
+      window.open(`https://wa.me/${f}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+    }
+    if (r === "ver") window.open(link, "_blank", "noopener");
+    if (r === "copiar") copiar(link, "Link copiado ✓");
+    if (r === "trocar" || r === "tirar") {
+      const tirar = r === "tirar";
+      if (!(await modal({ title: tirar ? "Tirar a página do ar?" : "Trocar o link?", text: tirar ? "O link para de funcionar. Os dados da ficha continuam aqui." : "O link antigo para de funcionar e você envia o novo.", ok: tirar ? "Tirar do ar" : "Trocar", danger: tirar }))) return;
+      if (!navigator.onLine) { toast("Isso precisa de internet."); return; }
+      try {
+        const velho = a.pagina, pdfs = (await comPrazo(paginaRef(velho).collection("pdfs").get())).docs; let novo = null;
+        if (!tirar) {
+          novo = novoCodigo(); const atual = (await comPrazo(paginaRef(velho).get())).data() || {}, d = dadosPagina(aid);
+          await comPrazo(paginaRef(novo).set({ ...atual, ...d, em: Date.now() }));
+          for (const p of pdfs) await comPrazo(paginaRef(novo).collection("pdfs").doc(p.id).set(p.data()));
+          pub.por(novo, marca(d));
+        }
+        await comPrazo(col("alunos").doc(aid).update({ pagina: novo })); a.pagina = novo;
+        await comPrazo(apagarPagina(velho, pdfs));
+        toast(tirar ? "Página fora do ar ✓" : "Link trocado ✓"); if (novo) abrirPagina(aid);
+      } catch (e) { falhaPagina(e); }
+    }
+  }
+  async function apagarPagina(t, pdfs) {
+    if (!pdfs) pdfs = (await comPrazo(paginaRef(t).collection("pdfs").get())).docs;
+    await Promise.all([...pdfs.map(p => p.ref.delete()), paginaRef(t).delete()]); pub.por(t, null);
+  }
+
   // ligação evento ↔ aluno ↔ aula
   function alunoDoEvento(ev) {
     const t = norm(ev.titulo);
@@ -934,7 +1042,7 @@ window.FB = (() => {
       if (r === "aluno") { view = { name: "aluno", id: aid || st.aula.alunoId }; render(); scrollTo(0, 0); }
       else if (r === "apagar") apagarAula(st.aula);
       else if (r === "falta" || r === "desmarcada") {
-        const c = await gravar(col("faltas").doc(ev.id).set({ alunoId: aid || null, titulo: ev.titulo, data: ev.data, hora: ev.hora, tipo: r, criadoEm: Date.now() }));
+        const c = await gravar(col("faltas").doc(ev.id).set({ alunoId: aid || null, titulo: ev.titulo, data: ev.data, hora: ev.hora, min: durEvento(ev), tipo: r, criadoEm: Date.now() }));
         toast((r === "falta" ? "Falta registrada." : "Marcada como desmarcada.") + avisoFila(c));
       }
       else if (r === "limpar") { const c = await gravar(col("faltas").doc(ev.id).delete()); toast("Removido." + avisoFila(c)); }
@@ -1207,7 +1315,23 @@ window.FB = (() => {
     ta.addEventListener("input", (e) => { if (e.isComposing) return; clearTimeout(tTimer); tTimer = setTimeout(() => relSalvar(aid, { texto: ta.value }), 800); });
     ta.addEventListener("blur", () => { clearTimeout(tTimer); if (ta.value !== (relDoc(aid).texto || "")) relSalvar(aid, { texto: ta.value }); if (renderPendente) setTimeout(() => { if (renderPendente) render(); }, 400); });
     out.push(h("div", { class: "card" }, ta, h("div", { class: "sub", style: "margin:8px 0 0;font-size:14px", text: "Salva sozinho enquanto você escreve." })));
-    out.push(h("div", { class: "actions" }, h("button", { class: "btn", text: "📄 Gerar PDF para os pais", onclick: () => { clearTimeout(tTimer); relSalvar(aid, { texto: ta.value }); pdfRelatorio(aid); } })));
+    out.push(h("div", { class: "actions" }, h("button", { class: "btn", text: "📄 Gerar PDF para os pais", onclick: () => { clearTimeout(tTimer); relSalvar(aid, { texto: ta.value }); pdfRelatorio(aid); } }),
+      (() => {
+        const lib = relDoc(aid).liberado, igual = lib && lib.texto === d.texto.trim();
+        return h("button", { class: "btn-soft", text: !lib ? "🔗 Liberar na página" : igual ? "✓ Liberado na página" : "🔄 Atualizar na página", onclick: async () => {
+          clearTimeout(tTimer);
+          if (!a.pagina) { await abrirPagina(aid); if (!a.pagina) return; }
+          const texto = ta.value.trim();
+          if (lib && lib.texto === texto) {
+            if (await modal({ title: "Tirar o comentário da página?", text: "Os pais deixam de ver o comentário deste mês. O texto continua aqui.", ok: "Tirar" })) { relSalvar(aid, { liberado: null }); render(); }
+            return;
+          }
+          if (!texto && !d.listas.some(l => !l.id)) { toast("Escreva o comentário antes de liberar."); return; }
+          // listas antigas, que só existem na agenda ou foram postas à mão, vão junto
+          const l = d.listas.filter(x => !x.id && x.data).map(x => ({ n: x.n, disc: x.disc || "", d: x.data, t: x.total ?? null, f: x.feitos ?? null, st: d.status[listaKey(x)] || null, p: null }));
+          relSalvar(aid, { texto: ta.value, liberado: { texto, l } }); toast("Os pais já podem ver ✓"); render();
+        } });
+      })()));
     return out;
   }
   // ---------- visual dos PDFs (o mesmo da Plataforma de Aulas, em papel branco para imprimir) ----------
@@ -1373,6 +1497,7 @@ window.FB = (() => {
       avatar(aid, a.nome),
       h("h2", { text: a.nome }),
       h("button", { class: "btn-soft", text: "📝 Relatório do mês", title: "Relatório mensal para os pais", onclick: () => { view = { name: "relAluno", id: aid }; render(); scrollTo(0, 0); } }),
+      h("button", { class: "btn-soft", text: "🔗 Página", title: "Página para os pais e o aluno", onclick: () => abrirPagina(aid) }),
       h("button", { class: "btn-soft", text: "📅 Agendar", title: "Criar aula no Google Agenda", onclick: () => agendarNaAgenda(aid, false) }),
       h("button", { class: "icon-btn", title: "Editar cadastro", "aria-label": "Editar cadastro do aluno", text: "✏️", onclick: () => renomearAluno(aid) }),
       h("button", { class: "icon-btn", title: "Apagar aluno", "aria-label": "Apagar aluno", text: "🗑️", onclick: () => apagarAluno(aid) })
@@ -1409,7 +1534,7 @@ window.FB = (() => {
             h("button", { class: "dur", title: "Mudar a duração", onclick: () => mudarDuracao(au) }, `${fmtDur(durMin(au))} · ${nAulas(qtdMin(durMin(au)))}`)),
           (() => {
             const ls = listas.filter(l => l.eventId && au.eventId ? idsDaAula(au).includes(l.eventId) : l.data === au.data);
-            return h("div", { class: "c" }, au.conteudo || (ls.length ? null : "—"), ls.map(l => (() => { const st = estadoLista(aid, l).st; return h("span", { class: "li-tag" + (st ? " " + st : ""), title: ST_REL[st] || null }, icoLista(), `Lista ${l.n}`); })()));
+            return h("div", { class: "c" }, au.conteudo ? au.conteudo + (ls.length ? "  " : "") : ls.length ? null : "—", ls.map(l => (() => { const st = estadoLista(aid, l).st; return h("span", { class: "li-tag" + (st ? " " + st : ""), title: ST_REL[st] || null }, icoLista(), `Lista ${l.n}`); })()));
           })(),
           h("canvas", { "data-sig": au.id, width: 440, height: 132 }),
           h("button", { class: "icon-btn", title: "Apagar", "aria-label": "Apagar aula", text: "🗑️", onclick: () => apagarAula(au) })
@@ -1874,6 +1999,9 @@ window.FB = (() => {
     const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
     if (norm(r.confirma) !== norm(a.nome)) { toast("O nome não confere. Nada foi apagado."); return; }
     toast("Apagando…", 10000);
+    if (a.pagina) { // a página pública sai primeiro: sem isso, ficaria no ar sem dono
+      try { await apagarPagina(a.pagina); } catch { toast("Não consegui tirar a página dos pais do ar, então nada foi apagado. Verifique a internet e tente de novo.", 7000); return; }
+    }
     try {
       let listas = []; // listas salvas pela Plataforma de Aulas
       try { listas = (await col("listas").where("alunoId", "==", aid).get()).docs.map(d => d.ref); } catch {}

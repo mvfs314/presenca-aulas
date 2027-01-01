@@ -909,6 +909,10 @@ window.FB = (() => {
       if (await sheet("Falta ligar a senha no Firebase", "É uma vez só. 1) Em “Método de login”, adicione o provedor E-mail/senha, ligue só a primeira chave e salve. 2) Em “Configurações”, Domínios autorizados, adicione pagina-do-aluno.pages.dev. Até lá, vale o link antigo.", [{ k: "abrir", label: "🔗 Abrir o Firebase", cls: "btn" }]) === "abrir")
         window.open("https://console.firebase.google.com/project/presenca-aulas/authentication/providers", "_blank", "noopener");
     } else if (/TOO_MANY/.test(m)) toast("O Firebase pediu para esperar um pouco. Tente de novo em alguns minutos.", 6000);
+    else if (/ADMIN_ONLY/.test(m)) {
+      if (await sheet("Falta liberar a criação de contas", "É uma vez só. No Firebase, em “Configurações”, Ações do usuário, ligue a criação e a exclusão de contas e salve. Até lá, vale o link antigo.", [{ k: "abrir", label: "🔗 Abrir o Firebase", cls: "btn" }]) === "abrir")
+        window.open("https://console.firebase.google.com/project/presenca-aulas/authentication/settings", "_blank", "noopener");
+    } else if (m) toast(`O Firebase não deixou criar a senha (${m.slice(0, 60)}).`, 9000);
     else falhaPagina(e);
   }
   async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { await modal({ title: "Copie o texto", fields: [{ name: "t", label: "Toque e segure para copiar", value: txt }], ok: "Pronto" }); } }

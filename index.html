@@ -917,7 +917,7 @@ window.FB = (() => {
   }
   async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { await modal({ title: "Copie o texto", fields: [{ name: "t", label: "Toque e segure para copiar", value: txt }], ok: "Pronto" }); } }
   async function falhaPagina(e) {
-    if (!e || e.code !== "permission-denied") { toast("Não consegui falar com a nuvem. Verifique a internet e tente de novo.", 6000); return; }
+    if (!e || e.code !== "permission-denied") { toast(`Não consegui falar com a nuvem. Verifique a internet e tente de novo. (v13: ${(e && (e.code || e.message)) || "?"})`.slice(0, 200), 9000); return; }
     const r = await sheet("Falta a permissão no Firebase", "É uma vez só. Copie o texto, abra as regras e cole logo abaixo da linha que começa com “match /databases”. Não apague nada. Depois toque em Publicar.",
       [{ k: "copiar", label: "📄 Copiar o texto", cls: "btn" }, { k: "abrir", label: "🔗 Abrir as regras" }]);
     if (r === "copiar") { await copiar(REGRA(), "Texto copiado ✓"); falhaPagina(e); }
